@@ -15,4 +15,4 @@ for _ in $(seq 1 120); do
   fi
   sleep 0.5
 done
-exec "${VIGENCIA_PYTHON_BIN:-.venv/bin}/uvicorn" app.server:app --host 0.0.0.0 --port "${PORT:-7860}"
+exec "${VIGENCIA_PYTHON_BIN:-.venv/bin}/uvicorn" app.server:app --host 0.0.0.0 --port "${VIGENCIA_PORT:-7860}"

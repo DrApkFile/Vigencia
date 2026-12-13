@@ -16,7 +16,7 @@ COPY app ./app
 
 # Ubuntu 24.04's own uid 1000 user, which is the user Hugging Face Spaces run as.
 USER 1000
-ENV HOME=/home/ubuntu PORT=7860 PYTHONUNBUFFERED=1 RUST_LOG=warn
+ENV HOME=/home/ubuntu PYTHONUNBUFFERED=1 RUST_LOG=warn
 EXPOSE 7860
 ENTRYPOINT []
 CMD ["bash", "app/start.sh"]
