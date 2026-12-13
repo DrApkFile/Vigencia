@@ -50,6 +50,9 @@ def dev_first_batch() -> tuple[list[LlmRequest], dict[str, object]]:
 
 TEST_SPLITS: tuple[SplitName, ...] = ("test.hard", "human_test.hard")
 TEST_MINIMUM_QUESTIONS = 1000  # test.hard questions; set from the Kaggle dev speed (513 prompt tokens a second)
+# A backup batch, built before any test answer existed, in case Kaggle's GPU queue leaves too little time for
+# test1. Same seed-1337 page order, so its pages are the first pages of test1 (decision log, 13 Dec 20:00).
+TEST_SMALL_MINIMUM_QUESTIONS = 500
 TEST_ARMS: tuple[str, ...] = ("A0", "A1k10", "A2k10", "A3k10", "A4")
 
 
@@ -79,7 +82,9 @@ def set_requests(question_set: QuestionSet, embeddings: Embeddings, arms: tuple[
     return requests
 
 
-def test_first_batch(embeddings_from: str) -> tuple[list[LlmRequest], dict[str, object]]:
+def test_first_batch(
+    embeddings_from: str, batch: str = "test1", minimum: int = TEST_MINIMUM_QUESTIONS
+) -> tuple[list[LlmRequest], dict[str, object]]:
     """A seeded whole-page sample of the test pages, plus the dev slice again, both at the 6K page parts.
 
     Dev gets the same page parts and arms as test, so the dev numbers describe the setting test runs in.
@@ -89,7 +94,7 @@ def test_first_batch(embeddings_from: str) -> tuple[list[LlmRequest], dict[str, 
         "dev"
     ]
     dev = QuestionSet("dev", dev.splits, dev.question_keys, dev.pages, PAGE_PART_CHARS)
-    sampled = whole_page_sample(load_questions("test.hard"), TEST_MINIMUM_QUESTIONS)
+    sampled = whole_page_sample(load_questions("test.hard"), minimum)
     links = {q.page_link for q in sampled}
     test_questions = [q for split in TEST_SPLITS for q in load_questions(split) if q.page_link in links]
     test = QuestionSet(
@@ -107,13 +112,13 @@ def test_first_batch(embeddings_from: str) -> tuple[list[LlmRequest], dict[str, 
         if cache.successful(request.request_id(KAGGLE_MODEL_ID)) is None
     ]
     manifest: dict[str, object] = {
-        "batch": "test1",
+        "batch": batch,
         "seed": SEED,
         "model_id": KAGGLE_MODEL_ID,
         "embeddings_from": embeddings_from,
         "sets": {"dev": dev.as_manifest(), "test": test.as_manifest()},
         "arms": list(TEST_ARMS),
-        "test_minimum_questions": TEST_MINIMUM_QUESTIONS,
+        "test_minimum_questions": minimum,
         "hybrid_depth": HYBRID_DEPTH,
     }
     return requests, manifest
@@ -139,7 +144,7 @@ def write_embed_texts(path: Path) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--batch", choices=("dev1", "test1"), default="dev1")
+    parser.add_argument("--batch", choices=("dev1", "test1", "test1s"), default="dev1")
     parser.add_argument("--embeddings-from", default="dev1", help="the batch whose returned vectors to search")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
@@ -148,6 +153,9 @@ def main() -> None:
     if args.batch == "dev1":
         requests, manifest = dev_first_batch()
         embedded = write_embed_texts(out / "embed_texts.jsonl")
+    elif args.batch == "test1s":
+        requests, manifest = test_first_batch(args.embeddings_from, "test1s", TEST_SMALL_MINIMUM_QUESTIONS)
+        embedded = 0
     else:
         requests, manifest = test_first_batch(args.embeddings_from)
         embedded = 0

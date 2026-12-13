@@ -13,6 +13,9 @@ the test answers come back is a new, labelled run (`test2` and so on), and every
   1,000 test.hard questions are covered, and the human_test.hard rewordings on those pages are added:
   1,314 questions in all. Why a sample: one Kaggle run of every arm on all 4,067 questions does not fit the
   time left (decision log, 13 Dec 18:40).
+  Backup, fixed on 13 Dec at 20:00 before any test answer existed: if Kaggle's GPU queue leaves too little time
+  for that run, the first 124 pages of the same order (500 test.hard questions, 664 in all) are run instead, as
+  batch test1s, and scored the same way. The README says which one was run.
 - **Dev set, scored again in the same batch:** the 301-question dev1 slice, re-extracted with 6,000-character
   page parts (as every batch after dev1), and with the vector arms that dev1 lacked.
 - **Model:** Gemma 4 26B-A4B instruction-tuned, Q4_0, llama.cpp b13209 on Kaggle's 2x T4, temperature 0,
