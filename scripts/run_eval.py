@@ -5,6 +5,7 @@ import asyncio
 import json
 import random
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 
 from vigencia.arms import BaselineContexts
@@ -17,6 +18,7 @@ from vigencia.model_output import ExtractionTally, parsed_question_from_model
 from vigencia.prompts import parse_request
 from vigencia.question_parse import ParsedQuestion, only_template_parse
 from vigencia.question_sets import question_key, question_sets_of
+from vigencia.stats import compare_paired
 from vigencia.store import open_graph, read_subject_facts, resolve_subject, store_timelines
 from vigencia.timeline import DatedFact, ReadPolicy, facts_in_window, shuffled_dates
 from vigencia.timeqa import Question, SplitName, load_pages
@@ -142,6 +144,11 @@ def main() -> None:
         split: {arm: summarise([r for r in rows if r.split == split]) for arm, rows in sorted(scored.items())}
         for split in question_set.splits
     }
+    paired = {
+        f"G1_vs_{arm}": asdict(compare_paired([r.exact for r in scored["G1"]], [r.exact for r in rows]))
+        for arm, rows in sorted(scored.items())
+        if arm != "G1" and [r.question_id for r in rows] == [r.question_id for r in scored["G1"]]
+    }
     summary: dict[str, object] = {
         "batch": args.batch,
         "set": question_set.name,
@@ -154,6 +161,7 @@ def main() -> None:
         "extraction": {"facts_kept": tally.facts_kept, "dropped": dict(tally.dropped)},
         "arms": arm_summaries,
         "arms_by_split": by_split if len(question_set.splits) > 1 else {},
+        "paired_em_vs_G1": paired,
     }
     for arm, rows in scored.items():
         with (out / f"{arm}.jsonl").open("w", encoding="utf-8") as handle:

@@ -1,11 +1,15 @@
 """Paired comparisons on per-question correctness: bootstrap CI on the EM difference and McNemar's exact test."""
 
 import math
-import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Final
+
+import numpy as np
 
 from vigencia.config import BOOTSTRAP_RESAMPLES, SEED
+
+RESAMPLE_CHUNK: Final = 500
 
 
 @dataclass(frozen=True)
@@ -27,9 +31,14 @@ def compare_paired(
         raise ValueError("paired comparison needs two equal, non-empty sequences")
     count = len(first)
     differences = [a - b for a, b in zip(first, second, strict=True)]
-    rng = random.Random(seed)
-    means = sorted(sum(differences[rng.randrange(count)] for _ in range(count)) / count for _ in range(resamples))
-    low, high = means[int(0.025 * resamples)], means[min(resamples - 1, int(0.975 * resamples))]
+    values = np.array(differences, dtype=np.float64)
+    rng = np.random.default_rng(seed)
+    chunks = [
+        values[rng.integers(0, count, size=(min(RESAMPLE_CHUNK, resamples - done), count))].mean(axis=1)
+        for done in range(0, resamples, RESAMPLE_CHUNK)
+    ]
+    means = np.sort(np.concatenate(chunks))
+    low, high = float(means[int(0.025 * resamples)]), float(means[min(resamples - 1, int(0.975 * resamples))])
     only_first = sum(1 for d in differences if d == 1)
     only_second = sum(1 for d in differences if d == -1)
     return PairedComparison(
