@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from vigencia.arms import BM25_DEPTHS, HYBRID_DEPTH, VECTOR_DEPTHS, BaselineContexts
+from vigencia.arms import BM25_DEPTHS, HYBRID_DEPTH, BaselineContexts
 from vigencia.config import CACHE_DIR, SEED, WORK_DIR
 from vigencia.contexts import numbered_page_part, page_parts
 from vigencia.graph import PAGE_PART_CHARS, extraction_requests
@@ -49,10 +49,15 @@ def dev_first_batch() -> tuple[list[LlmRequest], dict[str, object]]:
 
 
 TEST_SPLITS: tuple[SplitName, ...] = ("test.hard", "human_test.hard")
+TEST_MINIMUM_QUESTIONS = 1000  # test.hard questions; set from the Kaggle dev speed (513 prompt tokens a second)
+TEST_ARMS: tuple[str, ...] = ("A0", "A1k10", "A2k10", "A3k10", "A4")
 
 
-def set_requests(question_set: QuestionSet, embeddings: Embeddings) -> list[LlmRequest]:
-    """Extraction for every page, a model parse only where the templates fail, and every baseline arm."""
+def set_requests(question_set: QuestionSet, embeddings: Embeddings, arms: tuple[str, ...]) -> list[LlmRequest]:
+    """Extraction for the set's pages, a model parse only where the templates fail, and the named baseline arms.
+
+    As on dev, retrieval searches every page in the split's pool, not only the sampled pages.
+    """
     pages = load_pages(question_set.page_pool())
     questions = question_set.questions()
     requests = [
@@ -67,32 +72,38 @@ def set_requests(question_set: QuestionSet, embeddings: Embeddings) -> list[LlmR
     by_arm: dict[str, list[LlmRequest]] = {}
     for question in questions:
         for arm, request in contexts.requests_for(question).items():
-            by_arm.setdefault(arm, []).append(request)
+            if arm in arms:
+                by_arm.setdefault(arm, []).append(request)
     for arm in sorted(by_arm):
         requests += by_arm[arm]
     return requests
 
 
 def test_first_batch(embeddings_from: str) -> tuple[list[LlmRequest], dict[str, object]]:
-    """The whole test set plus the dev slice again at the 6K page parts, minus anything already answered."""
+    """A seeded whole-page sample of the test pages, plus the dev slice again, both at the 6K page parts.
+
+    Dev gets the same page parts and arms as test, so the dev numbers describe the setting test runs in.
+    """
     embeddings = Embeddings.load(WORK_DIR / "kaggle" / embeddings_from)
     dev = question_sets_of(json.loads((WORK_DIR / "batches" / "dev1" / "manifest.json").read_text(encoding="utf-8")))[
         "dev"
     ]
     dev = QuestionSet("dev", dev.splits, dev.question_keys, dev.pages, PAGE_PART_CHARS)
-    test_questions = [q for split in TEST_SPLITS for q in load_questions(split)]
+    sampled = whole_page_sample(load_questions("test.hard"), TEST_MINIMUM_QUESTIONS)
+    links = {q.page_link for q in sampled}
+    test_questions = [q for split in TEST_SPLITS for q in load_questions(split) if q.page_link in links]
     test = QuestionSet(
         name="test",
         splits=TEST_SPLITS,
         question_keys=tuple(question_key(q) for q in test_questions),
-        pages=tuple(sorted({q.page_link for q in test_questions})),
+        pages=tuple(sorted(links)),
         part_chars=PAGE_PART_CHARS,
     )
     cache = ReplyCache(CACHE_DIR, KAGGLE_MODEL_ID)
     requests = [
         request
         for question_set in (dev, test)
-        for request in set_requests(question_set, embeddings)
+        for request in set_requests(question_set, embeddings, TEST_ARMS)
         if cache.successful(request.request_id(KAGGLE_MODEL_ID)) is None
     ]
     manifest: dict[str, object] = {
@@ -101,8 +112,8 @@ def test_first_batch(embeddings_from: str) -> tuple[list[LlmRequest], dict[str, 
         "model_id": KAGGLE_MODEL_ID,
         "embeddings_from": embeddings_from,
         "sets": {"dev": dev.as_manifest(), "test": test.as_manifest()},
-        "bm25_depths": list(BM25_DEPTHS),
-        "vector_depths": list(VECTOR_DEPTHS),
+        "arms": list(TEST_ARMS),
+        "test_minimum_questions": TEST_MINIMUM_QUESTIONS,
         "hybrid_depth": HYBRID_DEPTH,
     }
     return requests, manifest
