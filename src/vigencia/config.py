@@ -5,10 +5,11 @@ PRODUCT_NAME: Final = "Vigencia"
 PRODUCT_TAGLINE: Final = "Dated answers with the source sentence, and a warning when the fact had already ended."
 
 REPO_ROOT: Final = Path(__file__).resolve().parents[2]
-RAW_DATA_DIR: Final = REPO_ROOT / "data" / "raw"
-WORK_DIR: Final = REPO_ROOT / "data" / "work"
-CACHE_DIR: Final = REPO_ROOT / "cache"
-EVIDENCE_DIR: Final = REPO_ROOT / "evidence"
+BENCHMARK_DIR: Final = REPO_ROOT / "benchmark"
+RAW_DATA_DIR: Final = BENCHMARK_DIR / "data" / "raw"
+WORK_DIR: Final = BENCHMARK_DIR / "data" / "work"
+CACHE_DIR: Final = BENCHMARK_DIR / "cache"
+EVIDENCE_DIR: Final = BENCHMARK_DIR / "evidence"
 VENDORED_SCORER: Final = REPO_ROOT / "vendor" / "timeqa" / "utils.py"
 
 SEED: Final = 1337

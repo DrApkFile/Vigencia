@@ -33,15 +33,15 @@ packages = ["src/vigencia"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["vendor"]
+extend-exclude = ["vendor", "benchmark/data"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "ERA", "PL", "RUF"]
 ignore = ["PLR2004", "PLR0913"]
 
 [tool.pyright]
-include = ["src", "tests", "scripts", "app"]
-exclude = ["vendor"]
+include = ["src", "tests", "scripts", "benchmark/scripts", "app"]
+exclude = ["vendor", "benchmark/data"]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
 

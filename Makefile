@@ -4,24 +4,24 @@ export UV_PROJECT_ENVIRONMENT ?= .venv
 .PHONY: data test lint hydradb import eval eval-live site snapshot
 
 data:
-	$(PY) scripts/fetch_data.py
+	$(PY) benchmark/scripts/fetch_data.py
 
 test:
 	uv run --frozen pytest -q
 
 lint:
-	uv run --frozen ruff check src tests scripts app
-	uv run --frozen ruff format --check src tests scripts app
+	uv run --frozen ruff check src tests scripts benchmark/scripts app
+	uv run --frozen ruff format --check src tests scripts benchmark/scripts app
 	uv run --frozen pyright
 
 hydradb:
 	bash scripts/hydradb_node.sh
 
 import:
-	$(PY) scripts/import_batch.py $(ZIP) --batch $(BATCH)
+	$(PY) benchmark/scripts/import_batch.py $(ZIP) --batch $(BATCH)
 
 eval:
-	$(PY) scripts/run_eval.py --batch dev1 --set dev
+	$(PY) benchmark/scripts/run_eval.py --batch dev1 --set dev
 
 # The site's preloaded timelines and benchmark answers, from cached runs (BATCHES like dev1:dev test1:test)
 snapshot:

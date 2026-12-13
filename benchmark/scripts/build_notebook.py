@@ -2,10 +2,10 @@
 
 import json
 
-from vigencia.config import REPO_ROOT
+from vigencia.config import BENCHMARK_DIR, REPO_ROOT
 
-CELLS_DIR = REPO_ROOT / "kaggle" / "cells"
-NOTEBOOK = REPO_ROOT / "kaggle" / "vigencia_batch.ipynb"
+CELLS_DIR = BENCHMARK_DIR / "kaggle" / "cells"
+NOTEBOOK = BENCHMARK_DIR / "kaggle" / "vigencia_batch.ipynb"
 INTRO = """# Vigencia batch runner (Kaggle, 2x T4)
 
 Runs one batch of model requests for the Vigencia eval with Gemma 4 26B-A4B (Q4_0) served by llama.cpp,

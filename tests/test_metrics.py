@@ -1,5 +1,5 @@
 from vigencia.metrics import score_answer, summarise, trust_points
-from vigencia.stats import compare_paired, mcnemar_exact_p
+from vigencia.stats import compare_paired, compare_paired_scores, mcnemar_exact_p
 from vigencia.timeqa import Question
 
 
@@ -36,3 +36,15 @@ def test_paired_comparison_reports_the_difference_and_discordant_counts() -> Non
 
 def test_mcnemar_is_one_when_there_are_no_discordant_pairs() -> None:
     assert mcnemar_exact_p(0, 0) == 1.0
+
+
+def test_trust_difference_counts_a_wrong_answer_against_an_abstention_as_one_point() -> None:
+    # first abstains (0) where second answers wrongly (-1); first answers rightly (+1) where second abstains (0)
+    result = compare_paired_scores([0, 1, 0, 0], [-1, 0, 0, 0], resamples=200)
+    assert result.difference == 50.0
+    assert result.ci_low <= result.difference <= result.ci_high
+
+
+def test_trust_difference_is_zero_with_a_zero_width_interval_for_identical_scores() -> None:
+    result = compare_paired_scores([1, -1, 0], [1, -1, 0], resamples=200)
+    assert (result.difference, result.ci_low, result.ci_high) == (0.0, 0.0, 0.0)

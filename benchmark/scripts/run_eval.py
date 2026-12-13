@@ -5,7 +5,7 @@ import asyncio
 import json
 import random
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from pathlib import Path
 
@@ -18,11 +18,11 @@ from vigencia.metrics import ScoredAnswer, as_record, score_answer, stale_values
 from vigencia.model_output import ExtractionTally, parsed_question_from_model
 from vigencia.prompts import parse_request
 from vigencia.question_parse import ParsedQuestion, only_template_parse
-from vigencia.question_sets import question_key, question_sets_of
-from vigencia.stats import compare_paired
+from vigencia.question_sets import QuestionSet, question_key, question_sets_of
+from vigencia.stats import compare_paired, compare_paired_scores
 from vigencia.store import open_graph, read_subject_facts, resolve_subject, store_timelines
 from vigencia.timeline import DatedFact, ReadPolicy, facts_in_window, shuffled_dates
-from vigencia.timeqa import Question, SplitName, load_pages
+from vigencia.timeqa import Question, SplitName, load_pages, page_link_of
 from vigencia.vectors import Embeddings
 
 POLICY = ReadPolicy()
@@ -92,6 +92,52 @@ def stale_by_key(questions: Sequence[Question]) -> dict[str, frozenset[str]]:
     return stale
 
 
+def paired_vs_g1(
+    scored: dict[str, list[ScoredAnswer]], keep: Callable[[ScoredAnswer], bool]
+) -> dict[str, dict[str, object]]:
+    """G1 against every other arm on the same kept questions: EM with McNemar, and the trust score."""
+
+    def rows_of(arm: str) -> list[ScoredAnswer]:
+        return [r for r in scored[arm] if keep(r)]
+
+    g1 = rows_of("G1")
+    return {
+        f"G1_vs_{arm}": {
+            **asdict(compare_paired([r.exact for r in g1], [r.exact for r in rows_of(arm)])),
+            "trust": asdict(compare_paired_scores([r.trust for r in g1], [r.trust for r in rows_of(arm)])),
+        }
+        for arm in sorted(scored)
+        if arm != "G1" and g1 and [r.question_id for r in rows_of(arm)] == [r.question_id for r in g1]
+    }
+
+
+def comparisons(scored: dict[str, list[ScoredAnswer]], question_set: QuestionSet) -> dict[str, object]:
+    """Paired comparisons on the whole set, per split, and, for test, without pages shared with dev."""
+    by_split = (
+        {split: paired_vs_g1(scored, lambda r, s=split: r.split == s) for split in question_set.splits}
+        if len(question_set.splits) > 1
+        else {}
+    )
+    without_shared: dict[str, object] = {}
+    if question_set.page_pool() == "test.hard":
+        shared = set(question_set.pages) & set(load_pages("dev.hard"))
+
+        def not_shared(row: ScoredAnswer) -> bool:
+            return page_link_of(row.question_id) not in shared
+
+        without_shared = {
+            "shared_pages": sorted(shared),
+            "questions_left": sum(1 for r in scored["G1"] if not_shared(r)),
+            "arms": {arm: summarise([r for r in rows if not_shared(r)]) for arm, rows in sorted(scored.items())},
+            "paired_em_vs_G1": paired_vs_g1(scored, not_shared),
+        }
+    return {
+        "paired_em_vs_G1": paired_vs_g1(scored, lambda _: True),
+        "paired_em_vs_G1_by_split": by_split,
+        "without_pages_shared_with_dev": without_shared,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch", default="dev1")
@@ -156,11 +202,7 @@ def main() -> None:
         split: {arm: summarise([r for r in rows if r.split == split]) for arm, rows in sorted(scored.items())}
         for split in question_set.splits
     }
-    paired = {
-        f"G1_vs_{arm}": asdict(compare_paired([r.exact for r in scored["G1"]], [r.exact for r in rows]))
-        for arm, rows in sorted(scored.items())
-        if arm != "G1" and [r.question_id for r in rows] == [r.question_id for r in scored["G1"]]
-    }
+
     summary: dict[str, object] = {
         "batch": args.batch,
         "set": question_set.name,
@@ -174,7 +216,7 @@ def main() -> None:
         "g1_not_on_record_for_answerable_by_step": dict(g1_empty_on_answerable.most_common()),
         "arms": arm_summaries,
         "arms_by_split": by_split if len(question_set.splits) > 1 else {},
-        "paired_em_vs_G1": paired,
+        **comparisons(scored, question_set),
     }
     for arm, rows in scored.items():
         with (out / f"{arm}.jsonl").open("w", encoding="utf-8") as handle:

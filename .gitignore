@@ -1,8 +1,8 @@
 .venv/
 __pycache__/
 *.pyc
-data/raw/
-data/work/
+benchmark/data/raw/
+benchmark/data/work/
 .env
 *.key
 secrets/
