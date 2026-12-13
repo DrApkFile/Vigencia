@@ -9,7 +9,8 @@ NOTEBOOK = REPO_ROOT / "kaggle" / "vigencia_batch.ipynb"
 INTRO = """# Vigencia batch runner (Kaggle, 2x T4)
 
 Runs one batch of model requests for the Vigencia eval with Gemma 4 26B-A4B (Q4_0) served by llama.cpp,
-embeds passages for the vector-RAG baseline, and probes Kaggle's AI Models allowance.
+and embeds passages for the vector-RAG baseline. The llama.cpp build runs first, so a build problem
+shows within minutes.
 
 Needs: the batch dataset added as an input, **Accelerator: GPU T4 x2**, **Internet: on**.
 Outputs: one zip in the Output tab (`vigencia_<batch>_outputs.zip`)."""

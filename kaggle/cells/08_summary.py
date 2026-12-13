@@ -25,7 +25,7 @@ run_info.update(
 RUN_INFO.write_text(json.dumps(run_info, indent=2))
 bundle = WORK / f"vigencia_{MANIFEST['batch']}_outputs.zip"
 with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as archive:
-    for name in ("answers.jsonl", "run_info.json", "model_proxy_probe.json", "embeddings.npy", "embed_ids.txt",
+    for name in ("answers.jsonl", "run_info.json", "cmake_configure.log", "embeddings.npy", "embed_ids.txt",
                  "server.log"):
         if (WORK / name).exists():
             archive.write(WORK / name, name)

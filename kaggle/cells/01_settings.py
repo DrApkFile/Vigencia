@@ -6,6 +6,8 @@ import subprocess
 import time
 from pathlib import Path
 
+import requests as http
+
 LLAMA_CPP_TAG = "b13209"
 LLAMA_CPP_COMMIT = "a48159cd9903ccaaa585f393ec086a0a921d89b5"
 GGUF_REPO = "ggml-org/gemma-4-26B-A4B-it-GGUF"
@@ -47,3 +49,18 @@ print("batch", MANIFEST["batch"], "with", MANIFEST["requests"], "requests and", 
 print(subprocess.run(["df", "-h", "/tmp", "/kaggle/working"], capture_output=True, text=True).stdout)
 print(subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
                      capture_output=True, text=True).stdout)
+
+# Fail fast: the GPU driver must support the CUDA toolkit that llama.cpp is compiled with.
+import re as _re
+
+smi = subprocess.run(["nvidia-smi"], capture_output=True, text=True).stdout
+nvcc = subprocess.run(["/usr/local/cuda/bin/nvcc", "--version"], capture_output=True, text=True).stdout
+driver_cuda = _re.search(r"CUDA Version:\s*(\d+)\.(\d+)", smi)
+toolkit_cuda = _re.search(r"release (\d+)\.(\d+)", nvcc)
+if not driver_cuda or not toolkit_cuda:
+    raise RuntimeError(f"could not read CUDA versions: nvidia-smi says {smi[:300]!r}, nvcc says {nvcc[:300]!r}")
+driver_version, toolkit_version = (int(driver_cuda[1]), int(driver_cuda[2])), (int(toolkit_cuda[1]), int(toolkit_cuda[2]))
+run_info["cuda"] = {"driver_supports": "%d.%d" % driver_version, "toolkit": "%d.%d" % toolkit_version}
+print("CUDA: driver supports", run_info["cuda"]["driver_supports"], "- toolkit", run_info["cuda"]["toolkit"])
+if driver_version[0] < toolkit_version[0]:
+    raise RuntimeError("the GPU driver is older than the CUDA toolkit; llama.cpp built here would not run")

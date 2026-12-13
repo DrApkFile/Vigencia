@@ -1,6 +1,14 @@
 # Embed every passage and question once for the vector-RAG baseline (bge-base-en-v1.5, normalised, fp16).
+EARLIER_VECTORS = optional_input("embeddings.npy")
+EARLIER_IDS = optional_input("embed_ids.txt")
 if EMBED_FILE is None:
     print("no texts to embed in this batch")
+elif EARLIER_VECTORS and EARLIER_IDS and EARLIER_IDS.read_text().split("\n")[:-1] == [
+        json.loads(line)["id"] for line in EMBED_FILE.read_text().splitlines() if line.strip()]:
+    shutil.copy(EARLIER_VECTORS, WORK / "embeddings.npy")
+    shutil.copy(EARLIER_IDS, WORK / "embed_ids.txt")
+    run_info["embeddings"] = {"model": EMBED_MODEL, "reused_from": str(EARLIER_VECTORS)}
+    print("reused the embeddings from", EARLIER_VECTORS)
 else:
     import numpy as np
     import torch
