@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import random
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
@@ -48,9 +49,13 @@ async def graph_answers(
     parses: dict[str, ParsedQuestion | None],
     timelines: list[PageTimeline],
     namespace: str,
-) -> dict[str, dict[str, str]]:
-    """G1 reads HydraDB with the time window; G0 ignores time (latest start); GR reads shuffled dates."""
+) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+    """G1 reads HydraDB with the time window; G0 ignores time (latest start); GR reads shuffled dates.
+
+    Also returns, for each question G1 leaves "not on record", the step where the graph found nothing.
+    """
     answers: dict[str, dict[str, str]] = {"G1": {}, "G0": {}, "GR": {}}
+    g1_empty_at: dict[str, str] = {}
     async with open_graph(namespace) as graph:
         await store_timelines(graph, timelines)
         for question in questions:
@@ -58,6 +63,7 @@ async def graph_answers(
             parsed = parses[key]
             entity = await resolve_subject(graph, parsed.subject) if parsed is not None else ""
             if parsed is None or not entity.startswith("subject:"):
+                g1_empty_at[key] = "question_not_parsed" if parsed is None else "subject_not_in_graph"
                 for by_question in answers.values():
                     by_question[key] = NOT_ON_RECORD
                 continue
@@ -65,12 +71,14 @@ async def graph_answers(
             facts = [f for f in everything if f.relation_label == parsed.relation_label]
             in_window = facts_in_window(facts, parsed.window, POLICY)
             answers["G1"][key] = in_window[0].fact.value if in_window else NOT_ON_RECORD
+            if not in_window:
+                g1_empty_at[key] = "no_fact_in_window" if facts else "no_fact_for_relation"
             latest = sorted((f for f in facts if f.start is not None), key=lambda f: (-(f.start or 0), f.fact_id))
             answers["G0"][key] = latest[0].value if latest else NOT_ON_RECORD
             shuffled = [f for f in shuffled_for(entity, everything) if f.relation_label == parsed.relation_label]
             shuffled_read = facts_in_window(shuffled, parsed.window, POLICY)
             answers["GR"][key] = shuffled_read[0].fact.value if shuffled_read else NOT_ON_RECORD
-    return answers
+    return answers, g1_empty_at
 
 
 def stale_by_key(questions: Sequence[Question]) -> dict[str, frozenset[str]]:
@@ -129,7 +137,11 @@ def main() -> None:
         build_page_timeline(pages[link], text_of, tally, question_set.part_chars) for link in question_set.pages
     ]
     namespace = f"vigencia-{args.batch}-{question_set.name}-{model_id}".replace("@", "-").replace(".", "-")
-    for arm, by_question in asyncio.run(graph_answers(questions, parses, timelines, namespace)).items():
+    graph_by_arm, g1_empty_at = asyncio.run(graph_answers(questions, parses, timelines, namespace))
+    g1_empty_on_answerable = Counter(
+        g1_empty_at[question_key(q)] for q in questions if q.answerable and question_key(q) in g1_empty_at
+    )
+    for arm, by_question in graph_by_arm.items():
         scored[arm] = [
             score_answer(
                 arm, q, None if question_key(q) in unparsed else by_question[question_key(q)], stale[question_key(q)]
@@ -159,6 +171,7 @@ def main() -> None:
         "page_part_chars": question_set.part_chars,
         "parse_sources": parse_sources,
         "extraction": {"facts_kept": tally.facts_kept, "dropped": dict(tally.dropped)},
+        "g1_not_on_record_for_answerable_by_step": dict(g1_empty_on_answerable.most_common()),
         "arms": arm_summaries,
         "arms_by_split": by_split if len(question_set.splits) > 1 else {},
         "paired_em_vs_G1": paired,

@@ -14,6 +14,8 @@ from vigencia.timeqa import Paragraph
 
 FENCE: Final = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 SPACES: Final = re.compile(r"\s+")
+NOT_WORD_CHARACTERS: Final = re.compile(r"[\W_]+")
+SHORTEST_QUOTE_CHARACTERS: Final = 8
 FACT_START: Final = re.compile(r'\{\s*"subject"')
 
 
@@ -47,6 +49,11 @@ def salvaged_fact_objects(text: str) -> list[object]:
 
 def _squeezed(text: str) -> str:
     return SPACES.sub(" ", text).strip().lower()
+
+
+def _letters_and_digits(text: str) -> str:
+    """TimeQA pages are tokenised ("U.S ." , "posts ,"), so quotes are compared on letters and digits only."""
+    return NOT_WORD_CHARACTERS.sub("", text).lower()
 
 
 def _string(record: dict[str, object], key: str) -> str | None:
@@ -139,7 +146,10 @@ def _quoted_paragraph(number: object, quote: str, paragraphs: dict[int, Paragrap
     paragraph = paragraphs.get(number) if isinstance(number, int) else None
     if paragraph is None:
         return "paragraph_not_in_part"
-    if _squeezed(quote) not in _squeezed(paragraph.text):
+    quoted = _letters_and_digits(quote)
+    if len(quoted) < SHORTEST_QUOTE_CHARACTERS:
+        return "quote_too_short"
+    if quoted not in _letters_and_digits(paragraph.text):
         return "quote_not_in_paragraph"
     return paragraph
 

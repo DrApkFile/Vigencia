@@ -33,6 +33,22 @@ def test_fact_with_quote_missing_from_its_paragraph_is_dropped() -> None:
     assert tally.dropped["quote_not_in_paragraph"] == 1
 
 
+def test_quote_matches_despite_tokenised_spacing_and_punctuation() -> None:
+    tally = ExtractionTally()
+    reply = json.dumps({"facts": [_fact("Barnsley", "2005", "...Ada joined Barnsley in 2005.")]})
+    found = facts_from_extraction(reply, "part", {1: PARAGRAPH}, tally)
+    assert found is not None
+    assert [fact.value for fact in found.facts] == ["Barnsley"]
+
+
+def test_quote_too_short_to_check_is_dropped() -> None:
+    tally = ExtractionTally()
+    reply = json.dumps({"facts": [_fact("Barnsley", "2005", "in 2005 .")]})
+    found = facts_from_extraction(reply, "part", {1: PARAGRAPH}, tally)
+    assert found is not None and found.facts == ()
+    assert tally.dropped["quote_too_short"] == 1
+
+
 def test_reply_cut_short_keeps_its_complete_facts() -> None:
     tally = ExtractionTally()
     whole = json.dumps(_fact("Barnsley", "2005"))
