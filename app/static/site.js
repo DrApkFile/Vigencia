@@ -190,7 +190,7 @@ async function addPerson(event) {
   event.preventDefault();
   const status = document.getElementById("add-status");
   const button = event.target.querySelector("button");
-  status.textContent = "Reading the page with the model and checking every fact against its sentence...";
+  status.textContent = "Reading the page with the model and checking every fact against its sentence. A long page takes a few minutes on the free model...";
   button.disabled = true;
   try {
     const result = await api("/api/add", {
