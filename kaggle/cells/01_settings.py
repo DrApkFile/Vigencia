@@ -32,8 +32,13 @@ def find_input(name: str) -> Path:
     return Path(found[0])
 
 
+def optional_input(name: str) -> Path | None:
+    found = sorted(glob.glob(f"/kaggle/input/**/{name}", recursive=True))
+    return Path(found[0]) if found else None
+
+
 REQUESTS_FILE = find_input("requests.jsonl")
-EMBED_FILE = find_input("embed_texts.jsonl")
+EMBED_FILE = optional_input("embed_texts.jsonl")  # only the first batch carries texts to embed
 MANIFEST = json.loads(find_input("manifest.json").read_text())
 if MANIFEST["model_id"] != MODEL_ID:
     raise ValueError(f"batch was built for {MANIFEST['model_id']}, this notebook serves {MODEL_ID}")

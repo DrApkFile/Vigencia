@@ -35,6 +35,7 @@ def stale_values_by_question(split: SplitName, questions: Sequence[Question]) ->
 
 @dataclass(frozen=True)
 class ScoredAnswer:
+    split: str
     question_id: str
     arm: str
     prediction: str
@@ -65,6 +66,7 @@ def score_answer(arm: str, question: Question, prediction: str | None, stale_val
     exact, f1 = (0, 0.0) if missing else exact_and_f1(prediction_for_scorer(answer), question.targets)
     trust = trust_points(question.answerable, bool(exact), abstained)
     return ScoredAnswer(
+        split=question.split,
         question_id=question.question_id,
         arm=arm,
         prediction=answer,

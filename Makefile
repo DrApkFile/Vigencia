@@ -21,4 +21,4 @@ import:
 	$(PY) scripts/import_batch.py $(ZIP) --batch $(BATCH)
 
 eval:
-	$(PY) scripts/run_eval.py --batch dev1 --split dev.hard --part-chars 12000
+	$(PY) scripts/run_eval.py --batch dev1 --set dev

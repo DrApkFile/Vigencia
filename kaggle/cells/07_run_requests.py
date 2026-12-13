@@ -4,6 +4,17 @@ from threading import Lock
 
 KIND_ORDER = {"parse": 0, "answer": 1, "extract": 2}
 batch = [json.loads(line) for line in REQUESTS_FILE.read_text().splitlines() if line.strip()]
+batch_ids = {r["request_id"] for r in batch}
+# A run that hit Kaggle's session limit resumes from its own output, added to the next version as an input.
+resumed = 0
+for earlier in sorted(glob.glob("/kaggle/input/**/answers.jsonl", recursive=True)):
+    with ANSWERS.open("a") as out:
+        for line in Path(earlier).read_text().splitlines():
+            record = json.loads(line) if line.strip() else {}
+            if record.get("ok") and record.get("model_id") == MODEL_ID and record.get("request_id") in batch_ids:
+                out.write(json.dumps(record) + "\n")
+                resumed += 1
+run_info["resumed_from_earlier_output"] = resumed
 done_ids = set()
 if ANSWERS.exists():
     for line in ANSWERS.read_text().splitlines():

@@ -16,9 +16,11 @@ from vigencia.metrics import ScoredAnswer, as_record, score_answer, stale_values
 from vigencia.model_output import ExtractionTally, parsed_question_from_model
 from vigencia.prompts import parse_request
 from vigencia.question_parse import ParsedQuestion, only_template_parse
+from vigencia.question_sets import question_key, question_sets_of
 from vigencia.store import open_graph, read_subject_facts, resolve_subject, store_timelines
 from vigencia.timeline import DatedFact, ReadPolicy, facts_in_window, shuffled_dates
-from vigencia.timeqa import Question, SplitName, load_pages, load_questions
+from vigencia.timeqa import Question, SplitName, load_pages
+from vigencia.vectors import Embeddings
 
 POLICY = ReadPolicy()
 
@@ -50,37 +52,44 @@ async def graph_answers(
     async with open_graph(namespace) as graph:
         await store_timelines(graph, timelines)
         for question in questions:
-            parsed = parses[question.question_id]
-            if parsed is None:
+            key = question_key(question)
+            parsed = parses[key]
+            entity = await resolve_subject(graph, parsed.subject) if parsed is not None else ""
+            if parsed is None or not entity.startswith("subject:"):
                 for by_question in answers.values():
-                    by_question[question.question_id] = NOT_ON_RECORD
-                continue
-            entity = await resolve_subject(graph, parsed.subject)
-            if not entity.startswith("subject:"):
-                for by_question in answers.values():
-                    by_question[question.question_id] = NOT_ON_RECORD
+                    by_question[key] = NOT_ON_RECORD
                 continue
             everything = await read_subject_facts(graph, entity)
             facts = [f for f in everything if f.relation_label == parsed.relation_label]
             in_window = facts_in_window(facts, parsed.window, POLICY)
-            answers["G1"][question.question_id] = in_window[0].fact.value if in_window else NOT_ON_RECORD
+            answers["G1"][key] = in_window[0].fact.value if in_window else NOT_ON_RECORD
             latest = sorted((f for f in facts if f.start is not None), key=lambda f: (-(f.start or 0), f.fact_id))
-            answers["G0"][question.question_id] = latest[0].value if latest else NOT_ON_RECORD
+            answers["G0"][key] = latest[0].value if latest else NOT_ON_RECORD
             shuffled = [f for f in shuffled_for(entity, everything) if f.relation_label == parsed.relation_label]
             shuffled_read = facts_in_window(shuffled, parsed.window, POLICY)
-            answers["GR"][question.question_id] = shuffled_read[0].fact.value if shuffled_read else NOT_ON_RECORD
+            answers["GR"][key] = shuffled_read[0].fact.value if shuffled_read else NOT_ON_RECORD
     return answers
+
+
+def stale_by_key(questions: Sequence[Question]) -> dict[str, frozenset[str]]:
+    by_split: dict[SplitName, list[Question]] = {}
+    for question in questions:
+        by_split.setdefault(question.split, []).append(question)
+    stale: dict[str, frozenset[str]] = {}
+    for split, in_split in by_split.items():
+        by_id = stale_values_by_question(split, in_split)
+        stale |= {question_key(q): by_id[q.question_id] for q in in_split}
+    return stale
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--batch", default="dev1")
-    parser.add_argument("--split", default="dev.hard")
-    parser.add_argument("--part-chars", type=int, default=12_000)
+    parser.add_argument("--set", dest="question_set", default="dev")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    split: SplitName = args.split
     manifest = json.loads((WORK_DIR / "batches" / args.batch / "manifest.json").read_text(encoding="utf-8"))
+    question_set = question_sets_of(manifest)[args.question_set]
     model_id: str = manifest["model_id"]
     cache = ReplyCache(CACHE_DIR, model_id)
 
@@ -88,53 +97,63 @@ def main() -> None:
         reply = cache.successful(request.request_id(model_id))
         return reply.text if reply is not None else None
 
-    wanted = set(manifest["questions"])
-    questions = [q for q in load_questions(split) if q.question_id in wanted]
-    pages = load_pages(split)
-    stale = stale_values_by_question(split, questions)
+    questions = question_set.questions()
+    pages = load_pages(question_set.page_pool())
+    stale = stale_by_key(questions)
+    embeddings_from = manifest.get("embeddings_from")
+    embeddings = Embeddings.load(WORK_DIR / "kaggle" / str(embeddings_from)) if embeddings_from else None
     scored: dict[str, list[ScoredAnswer]] = {}
 
-    contexts = BaselineContexts.of(pages)
+    contexts = BaselineContexts.of(pages, embeddings)
     for question in questions:
         for arm, request in contexts.requests_for(question).items():
             scored.setdefault(arm, []).append(
-                score_answer(arm, question, text_of(request), stale[question.question_id])
+                score_answer(arm, question, text_of(request), stale[question_key(question)])
             )
 
     parse_sources: dict[str, int] = {}
     parses: dict[str, ParsedQuestion | None] = {}
-    question_parse_source: dict[str, str] = {}
+    unparsed: set[str] = set()
     for question in questions:
         parsed, source = parse_question(
             question, text_of(parse_request(f"parse|{question.question_id}", question.text))
         )
-        parses[question.question_id] = parsed
-        question_parse_source[question.question_id] = source
+        parses[question_key(question)] = parsed
+        if source == "reply_missing":
+            unparsed.add(question_key(question))
         parse_sources[source] = parse_sources.get(source, 0) + 1
     tally = ExtractionTally()
-    timelines = [build_page_timeline(pages[link], text_of, tally, args.part_chars) for link in manifest["pages"]]
-    namespace = f"vigencia-{args.batch}-{model_id}".replace("@", "-").replace(".", "-")
-    unparsed = {qid for qid, source in question_parse_source.items() if source == "reply_missing"}
+    timelines = [
+        build_page_timeline(pages[link], text_of, tally, question_set.part_chars) for link in question_set.pages
+    ]
+    namespace = f"vigencia-{args.batch}-{question_set.name}-{model_id}".replace("@", "-").replace(".", "-")
     for arm, by_question in asyncio.run(graph_answers(questions, parses, timelines, namespace)).items():
         scored[arm] = [
             score_answer(
-                arm, q, None if q.question_id in unparsed else by_question[q.question_id], stale[q.question_id]
+                arm, q, None if question_key(q) in unparsed else by_question[question_key(q)], stale[question_key(q)]
             )
             for q in questions
         ]
 
-    out: Path = args.out or EVIDENCE_DIR / args.batch
+    out: Path = args.out or EVIDENCE_DIR / args.batch / question_set.name
     out.mkdir(parents=True, exist_ok=True)
     arm_summaries = {arm: summarise(rows) for arm, rows in sorted(scored.items())}
+    by_split = {
+        split: {arm: summarise([r for r in rows if r.split == split]) for arm, rows in sorted(scored.items())}
+        for split in question_set.splits
+    }
     summary: dict[str, object] = {
         "batch": args.batch,
-        "split": split,
+        "set": question_set.name,
+        "splits": list(question_set.splits),
         "model_id": model_id,
         "questions": len(questions),
-        "pages": len(manifest["pages"]),
+        "pages": len(question_set.pages),
+        "page_part_chars": question_set.part_chars,
         "parse_sources": parse_sources,
         "extraction": {"facts_kept": tally.facts_kept, "dropped": dict(tally.dropped)},
         "arms": arm_summaries,
+        "arms_by_split": by_split if len(question_set.splits) > 1 else {},
     }
     for arm, rows in scored.items():
         with (out / f"{arm}.jsonl").open("w", encoding="utf-8") as handle:

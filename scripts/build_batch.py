@@ -4,14 +4,19 @@ import argparse
 import json
 from pathlib import Path
 
-from vigencia.arms import BM25_DEPTHS, BaselineContexts
-from vigencia.config import SEED, WORK_DIR
+from vigencia.arms import BM25_DEPTHS, HYBRID_DEPTH, VECTOR_DEPTHS, BaselineContexts
+from vigencia.config import CACHE_DIR, SEED, WORK_DIR
 from vigencia.contexts import numbered_page_part, page_parts
+from vigencia.graph import PAGE_PART_CHARS, extraction_requests
 from vigencia.llm.batch import KAGGLE_MODEL_ID, export_requests
+from vigencia.llm.cache import ReplyCache
 from vigencia.llm.requests import LlmRequest
 from vigencia.prompts import extract_request, parse_request
+from vigencia.question_parse import only_template_parse
+from vigencia.question_sets import QuestionSet, question_key, question_sets_of
 from vigencia.samples import DEV_GO_NO_GO_SIZE, whole_page_sample
 from vigencia.timeqa import SplitName, load_pages, load_questions
+from vigencia.vectors import Embeddings
 
 DEV1_PAGE_PART_CHARS = 12_000  # dev1 was sent with 12K-char parts; later batches use graph.PAGE_PART_CHARS
 EMBED_SPLITS: tuple[SplitName, ...] = ("dev.hard", "test.hard", "human_test.hard")
@@ -43,6 +48,66 @@ def dev_first_batch() -> tuple[list[LlmRequest], dict[str, object]]:
     return requests, manifest
 
 
+TEST_SPLITS: tuple[SplitName, ...] = ("test.hard", "human_test.hard")
+
+
+def set_requests(question_set: QuestionSet, embeddings: Embeddings) -> list[LlmRequest]:
+    """Extraction for every page, a model parse only where the templates fail, and every baseline arm."""
+    pages = load_pages(question_set.page_pool())
+    questions = question_set.questions()
+    requests = [
+        request
+        for link in question_set.pages
+        for request, _ in extraction_requests(pages[link], question_set.part_chars)
+    ]
+    requests += [
+        parse_request(f"parse|{q.question_id}", q.text) for q in questions if only_template_parse(q.text) is None
+    ]
+    contexts = BaselineContexts.of(pages, embeddings)
+    by_arm: dict[str, list[LlmRequest]] = {}
+    for question in questions:
+        for arm, request in contexts.requests_for(question).items():
+            by_arm.setdefault(arm, []).append(request)
+    for arm in sorted(by_arm):
+        requests += by_arm[arm]
+    return requests
+
+
+def test_first_batch(embeddings_from: str) -> tuple[list[LlmRequest], dict[str, object]]:
+    """The whole test set plus the dev slice again at the 6K page parts, minus anything already answered."""
+    embeddings = Embeddings.load(WORK_DIR / "kaggle" / embeddings_from)
+    dev = question_sets_of(json.loads((WORK_DIR / "batches" / "dev1" / "manifest.json").read_text(encoding="utf-8")))[
+        "dev"
+    ]
+    dev = QuestionSet("dev", dev.splits, dev.question_keys, dev.pages, PAGE_PART_CHARS)
+    test_questions = [q for split in TEST_SPLITS for q in load_questions(split)]
+    test = QuestionSet(
+        name="test",
+        splits=TEST_SPLITS,
+        question_keys=tuple(question_key(q) for q in test_questions),
+        pages=tuple(sorted({q.page_link for q in test_questions})),
+        part_chars=PAGE_PART_CHARS,
+    )
+    cache = ReplyCache(CACHE_DIR, KAGGLE_MODEL_ID)
+    requests = [
+        request
+        for question_set in (dev, test)
+        for request in set_requests(question_set, embeddings)
+        if cache.successful(request.request_id(KAGGLE_MODEL_ID)) is None
+    ]
+    manifest: dict[str, object] = {
+        "batch": "test1",
+        "seed": SEED,
+        "model_id": KAGGLE_MODEL_ID,
+        "embeddings_from": embeddings_from,
+        "sets": {"dev": dev.as_manifest(), "test": test.as_manifest()},
+        "bm25_depths": list(BM25_DEPTHS),
+        "vector_depths": list(VECTOR_DEPTHS),
+        "hybrid_depth": HYBRID_DEPTH,
+    }
+    return requests, manifest
+
+
 def write_embed_texts(path: Path) -> int:
     written = 0
     with path.open("w", encoding="utf-8") as handle:
@@ -63,13 +128,19 @@ def write_embed_texts(path: Path) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=Path, default=WORK_DIR / "batches" / "dev1")
+    parser.add_argument("--batch", choices=("dev1", "test1"), default="dev1")
+    parser.add_argument("--embeddings-from", default="dev1", help="the batch whose returned vectors to search")
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    out: Path = args.out
+    out: Path = args.out or WORK_DIR / "batches" / args.batch
     out.mkdir(parents=True, exist_ok=True)
-    requests, manifest = dev_first_batch()
+    if args.batch == "dev1":
+        requests, manifest = dev_first_batch()
+        embedded = write_embed_texts(out / "embed_texts.jsonl")
+    else:
+        requests, manifest = test_first_batch(args.embeddings_from)
+        embedded = 0
     written = export_requests(requests, KAGGLE_MODEL_ID, out / "requests.jsonl")
-    embedded = write_embed_texts(out / "embed_texts.jsonl")
     kinds: dict[str, int] = {}
     for request in requests:
         arm = request.label.split("|", 1)[0]
