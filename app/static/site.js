@@ -125,8 +125,16 @@ function relationBlock(relation, facts, range, options = {}) {
     return true;
   });
   if (options.limit && options.window && sorted.length > options.limit) {
-    const middle = (options.window.first + options.window.last) / 2;
-    const distance = (fact) => (fact.start === null ? 1e9 : Math.abs((fact.start + (fact.end ?? fact.start)) / 2 - middle));
+    // Distance from the time asked: 0 when the fact covers any of it, else the gap in months.
+    // The answer itself is always kept, however long it ran.
+    const { first, last } = options.window;
+    const distance = (fact) => {
+      if (sameFact(fact, options.hit)) return -1;
+      if (fact.start === null) return 1e9;
+      const end = fact.end ?? fact.start;
+      if (fact.start <= last && end >= first) return 0;
+      return fact.start > last ? fact.start - last : first - end;
+    };
     const kept = new Set([...sorted].sort((a, b) => distance(a) - distance(b)).slice(0, options.limit));
     sorted.splice(0, sorted.length, ...sorted.filter((fact) => kept.has(fact)));
   }
