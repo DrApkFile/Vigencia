@@ -19,3 +19,13 @@ Planned spikes and their decision rules are in the briefing (`REALITY_SPIKES.md`
 | 13b | Kaggle AI Models proxy inside a GPU notebook | dev1 run, version 1 | `MODEL_PROXY_URL` and its key are not set and no models are listed in a normal GPU notebook | 2026-12-13 13:00 | The proxy is out; the probe cell is removed from the notebook |
 | 15 | Kaggle image builds llama.cpp b13209 with CUDA | dev1 run, version 1 | Image has CUDA 13.0.88, GCC 13.3, Python 3.13; CMake stopped: target `CUDA::cuda_driver` not found (FindCUDAToolkit found no `libcuda.so`). bge embeddings worked: 47,679 vectors in 75.8 s | 2026-12-13 13:00 | Notebook now passes the driver library to CMake (stub or the driver's own `libcuda.so.1`), falls back to `GGML_CUDA_NO_VMM=ON`, checks the driver supports the toolkit, and builds before the slow steps |
 | 14 | Kaggle TPU hours | — | llama.cpp has no TPU backend; a JAX path would cost build hours | 2026-12-13 01:55 | Not used unless the T4 run is too slow |
+
+## HydraDB restart on the same local store (13 Dec)
+
+Seen: after graph-node 0.5.0 was stopped and started again on the same `LOCAL_PATH`, writes that
+SelfGraph sends failed with "PutMode::Update not yet implemented by LocalFileSystem". The same build
+on an empty store works. We read this as the local object store lacking conditional updates on
+reopen; unverified against HydraDB's code. What we do: every start of the site (`app/start.sh`) moves
+an old store aside and begins empty, then loads the preloaded timelines again, which takes seconds.
+People added on the site therefore last until the next restart, and the add form says so.
+

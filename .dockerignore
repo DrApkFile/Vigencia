@@ -1,0 +1,13 @@
+.git
+.venv
+data
+cache
+evidence
+kaggle
+vendor
+tests
+docs
+**/__pycache__
+*.key
+.env
+secrets

@@ -1,7 +1,7 @@
 PY ?= uv run --frozen python
 export UV_PROJECT_ENVIRONMENT ?= .venv
 
-.PHONY: data test lint hydradb import eval eval-live
+.PHONY: data test lint hydradb import eval eval-live site snapshot
 
 data:
 	$(PY) scripts/fetch_data.py
@@ -10,8 +10,8 @@ test:
 	uv run --frozen pytest -q
 
 lint:
-	uv run --frozen ruff check src tests scripts
-	uv run --frozen ruff format --check src tests scripts
+	uv run --frozen ruff check src tests scripts app
+	uv run --frozen ruff format --check src tests scripts app
 	uv run --frozen pyright
 
 hydradb:
@@ -22,3 +22,12 @@ import:
 
 eval:
 	$(PY) scripts/run_eval.py --batch dev1 --set dev
+
+# The site's preloaded timelines and benchmark answers, from cached runs (BATCHES like dev1:dev test1:test)
+snapshot:
+	$(PY) scripts/build_site_snapshot.py $(BATCHES)
+
+# The site on http://localhost:7860, with HydraDB started on a fresh store
+site:
+	uv sync --frozen --extra site
+	VIGENCIA_PYTHON_BIN=$(UV_PROJECT_ENVIRONMENT)/bin bash app/start.sh

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigencia: who held what, and when</title>
+<link rel="stylesheet" href="/static/site.css">
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Vigencia</h1>
+    <p class="lede">Ask who held a role, a team or an employer at a given time. Every answer is read from a dated
+      timeline in HydraDB and shows the sentence it came from. When nothing on record covers that time, it says
+      <em>not on record</em> instead of guessing.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="ask-everywhere card">
+    <form id="ask-form">
+      <label for="question">Ask a question</label>
+      <div class="row">
+        <input id="question" autocomplete="off" placeholder="Which team did Ada Hegerberg play for in Jun 2015?">
+        <button type="submit">Ask</button>
+      </div>
+      <p class="hint" id="ask-hint"></p>
+    </form>
+    <div id="answer" hidden></div>
+  </section>
+
+  <div class="columns">
+    <aside class="card">
+      <label for="search">People on record</label>
+      <input id="search" autocomplete="off" placeholder="Search a name">
+      <ul id="people"></ul>
+      <details class="add">
+        <summary>Add someone</summary>
+        <form id="add-form">
+          <label for="wiki">English Wikipedia link</label>
+          <input id="wiki" placeholder="https://en.wikipedia.org/wiki/...">
+          <p class="hint">or paste a biography</p>
+          <input id="add-title" placeholder="Their name">
+          <textarea id="add-text" rows="5" placeholder="A few paragraphs with dates"></textarea>
+          <button type="submit">Add</button>
+          <p class="hint">The model reads the page; only facts whose quote is found in the text are kept. People you add stay until the site restarts.</p>
+          <p class="hint" id="add-status"></p>
+        </form>
+      </details>
+    </aside>
+
+    <section class="card" id="person-card">
+      <p class="empty">Pick someone to see their timeline, or ask a question above.</p>
+    </section>
+  </div>
+
+  <section class="card" id="results-card" hidden>
+    <h2>How it scores</h2>
+    <p class="hint" id="results-note"></p>
+    <table id="results"></table>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>Open source: <a href="https://github.com/DrApkFile/Vigencia">github.com/DrApkFile/Vigencia</a>.
+    Timelines are drawn from Wikipedia text in the TimeQA benchmark (CC BY-SA). Answers come from code reading
+    HydraDB, not from a model.</p>
+</footer>
+<script src="/static/site.js"></script>
+</body>
+</html>

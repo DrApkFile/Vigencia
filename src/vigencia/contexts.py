@@ -7,7 +7,8 @@ PARAGRAPH_SEPARATOR: Final = "\n\n"
 
 
 def page_title(page: Page) -> str:
-    return page.link.removeprefix("/wiki/").replace("_", " ")
+    """The page's name as the model sees it: benchmark pages are /wiki/ links, pages added on the site are /added/."""
+    return page.link.removeprefix("/wiki/").removeprefix("/added/").replace("_", " ")
 
 
 def paragraph_block(paragraph: Paragraph, title: str) -> str:

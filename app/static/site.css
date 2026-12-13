@@ -1,0 +1,65 @@
+:root {
+  --ink: #1d2433;
+  --muted: #5d6677;
+  --line: #e3e6ec;
+  --panel: #ffffff;
+  --page: #f5f6f8;
+  --accent: #2f5bd3;
+  --good: #1f7a4d;
+  --warn: #a35a00;
+  --quote: #f1f4fa;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.5; }
+.wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 28px 0 20px; }
+h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }
+h2 { margin: 0 0 12px; font-size: 20px; }
+h3 { margin: 18px 0 8px; font-size: 15px; color: var(--muted); text-transform: capitalize; }
+.lede { margin: 0; max-width: 760px; color: var(--muted); }
+main { padding: 20px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 18px; }
+.columns { display: grid; grid-template-columns: 280px 1fr; gap: 18px; align-items: start; }
+@media (max-width: 760px) { .columns { grid-template-columns: 1fr; } }
+label { display: block; font-weight: 600; margin-bottom: 6px; }
+input, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+textarea { resize: vertical; margin-top: 6px; }
+.row { display: flex; gap: 8px; }
+button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: wait; }
+.hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+ul#people { list-style: none; padding: 0; margin: 10px 0 0; max-height: 420px; overflow-y: auto; }
+ul#people li { padding: 7px 8px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+ul#people li:hover, ul#people li.on { background: var(--quote); }
+ul#people .count { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.add { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.add summary { cursor: pointer; font-weight: 600; }
+.add input, .add textarea, .add button { margin-top: 6px; }
+.empty { color: var(--muted); }
+.fact { display: grid; grid-template-columns: 170px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.fact:first-of-type { border-top: 0; }
+.when { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.value { font-weight: 600; }
+.sentence { color: var(--muted); font-size: 13px; }
+.bars { position: relative; height: 10px; background: var(--quote); border-radius: 5px; margin-top: 4px; }
+.bars span { position: absolute; top: 0; height: 10px; border-radius: 5px; background: var(--accent); opacity: 0.75; }
+.examples button { background: var(--quote); color: var(--ink); border: 1px solid var(--line); margin: 4px 6px 0 0; font-size: 13px; padding: 6px 10px; text-align: left; }
+#answer { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.verdict { font-size: 22px; font-weight: 700; margin: 0 0 4px; }
+.verdict.none { color: var(--warn); }
+.path { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; font-size: 13px; }
+.path span { background: var(--quote); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; }
+.path i { color: var(--muted); font-style: normal; }
+blockquote { margin: 10px 0; padding: 10px 14px; background: var(--quote); border-left: 3px solid var(--accent); border-radius: 4px; }
+.note { color: var(--warn); font-size: 14px; }
+.compare { margin-top: 12px; font-size: 14px; }
+.compare td { padding: 3px 10px 3px 0; }
+.right { color: var(--good); font-weight: 600; }
+.wrong { color: var(--warn); }
+table#results { border-collapse: collapse; width: 100%; font-size: 14px; }
+table#results th, table#results td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+footer { color: var(--muted); font-size: 13px; padding-bottom: 30px; }
+a { color: var(--accent); }

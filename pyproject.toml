@@ -7,12 +7,18 @@ name = "vigencia"
 version = "0.1.0"
 description = "Dated answers from a temporal knowledge graph on HydraDB, scored on TimeQA hard."
 requires-python = ">=3.12"
-license = { text = "Apache-2.0" }
+license = { text = "MIT" }
 dependencies = [
     "pydantic==2.12.4",
     "httpx==0.28.1",
     "selfgraph @ git+https://github.com/hydra-db/selfgraph@935488f9",
     "numpy>=2.2,<3",
+]
+
+[project.optional-dependencies]
+site = [
+    "fastapi==0.124.4",
+    "uvicorn==0.38.0",
 ]
 
 [dependency-groups]
@@ -34,7 +40,7 @@ select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "ERA", "PL", "RUF"]
 ignore = ["PLR2004", "PLR0913"]
 
 [tool.pyright]
-include = ["src", "tests", "scripts"]
+include = ["src", "tests", "scripts", "app"]
 exclude = ["vendor"]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"

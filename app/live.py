@@ -1,0 +1,123 @@
+"""The two steps the site sends to a model live: reading a free-form question, and reading a new page.
+
+Both use the same prompts and the same checks as the benchmark. The key comes only from the host's secret
+settings (GEMINI_API_KEY); without it the site still answers questions in the benchmark's wording.
+"""
+
+import os
+import re
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Final
+from urllib.parse import unquote
+
+import httpx
+
+from vigencia.graph import PAGE_PART_CHARS, PageTimeline, extraction_requests, name_key
+from vigencia.llm.gemini import FreeTierLimits, GeminiBackend
+from vigencia.model_output import ExtractionTally, facts_from_extraction, parsed_question_from_model
+from vigencia.prompts import parse_request
+from vigencia.question_parse import ParsedQuestion
+from vigencia.timeqa import Page, Paragraph
+
+LIVE_MODEL: Final = os.environ.get("VIGENCIA_LIVE_MODEL", "gemma-4-26b-a4b-it")
+MAX_ADDED_CHARS: Final = 3 * PAGE_PART_CHARS
+ADDS_PER_VISITOR_PER_HOUR: Final = 3
+WIKIPEDIA_LINK: Final = re.compile(r"^https?://en\.(?:m\.)?wikipedia\.org/wiki/(?P<title>[^?#]+)$")
+WIKIPEDIA_API: Final = "https://en.wikipedia.org/w/api.php"
+SITE_USER_AGENT: Final = "Vigencia/0.1 (open-source demo; https://github.com/DrApkFile/Vigencia)"
+
+
+class LiveUnavailable(Exception):
+    """The live model is switched off, busy, or refused; the message says which, in plain words."""
+
+
+@dataclass
+class VisitorLimit:
+    per_hour: int
+    seen: dict[str, deque[float]] = field(default_factory=lambda: dict[str, deque[float]]())
+
+    def allow(self, visitor: str) -> bool:
+        now = time.monotonic()
+        times = self.seen.setdefault(visitor, deque())
+        while times and now - times[0] > 3600:
+            times.popleft()
+        if len(times) >= self.per_hour:
+            return False
+        times.append(now)
+        return True
+
+
+class LiveModel:
+    def __init__(self) -> None:
+        key = os.environ.get("GEMINI_API_KEY", "").strip()
+        limits = FreeTierLimits(requests_per_minute=25, input_tokens_per_minute=12_000, concurrency=2)
+        self.backend = GeminiBackend(LIVE_MODEL, key, limits) if key else None
+        self.adds = VisitorLimit(ADDS_PER_VISITOR_PER_HOUR)
+
+    @property
+    def on(self) -> bool:
+        return self.backend is not None
+
+    def parse(self, question: str) -> ParsedQuestion | None:
+        if self.backend is None:
+            raise LiveUnavailable("The live question reader is off on this copy of the site.")
+        reply = self.backend.complete(parse_request(f"site-parse|{question}", question))
+        if not reply.ok:
+            raise LiveUnavailable("The live model is busy. Try again in a minute.")
+        return parsed_question_from_model(reply.text, question)
+
+    def read_page(self, title: str, text: str) -> tuple[PageTimeline, ExtractionTally]:
+        if self.backend is None:
+            raise LiveUnavailable("Adding people needs the live model, which is off on this copy of the site.")
+        page = page_from_text(title, text[:MAX_ADDED_CHARS])
+        tally = ExtractionTally()
+        timeline = PageTimeline(page.link, title, {name_key(title)})
+        for number, (request, paragraphs) in enumerate(extraction_requests(page), start=1):
+            reply = self.backend.complete(request)
+            if not reply.ok:
+                raise LiveUnavailable("The live model is busy. Try again in a minute.")
+            found = facts_from_extraction(reply.text, f"{page.link}#part{number}", paragraphs, tally)
+            if found is not None:
+                timeline.names.update(name_key(alias) for alias in found.aliases)
+                timeline.facts.extend(found.facts)
+        return timeline, tally
+
+
+def page_from_text(title: str, text: str) -> Page:
+    link = "/added/" + "_".join(title.split())
+    blocks = [block.strip() for block in re.split(r"\n\s*\n|\n(?==)", text) if block.strip()]
+    paragraphs = tuple(
+        Paragraph(f"{link}#p{number}", link, title, " ".join(block.split()))
+        for number, block in enumerate(blocks)
+        if not block.startswith("=")
+    )
+    return Page(link, paragraphs)
+
+
+def wikipedia_text(url: str) -> tuple[str, str]:
+    """The plain text of an English Wikipedia article, through Wikipedia's own API."""
+    match = WIKIPEDIA_LINK.match(url.strip())
+    if match is None:
+        raise LiveUnavailable(
+            "Only English Wikipedia article links can be added, like https://en.wikipedia.org/wiki/Ada_Lovelace."
+        )
+    params = {
+        "action": "query",
+        "prop": "extracts",
+        "explaintext": "1",
+        "redirects": "1",
+        "format": "json",
+        "titles": unquote(match["title"]).replace("_", " "),
+    }
+    try:
+        response = httpx.get(WIKIPEDIA_API, params=params, headers={"User-Agent": SITE_USER_AGENT}, timeout=20)
+        response.raise_for_status()
+    except httpx.HTTPError as error:
+        raise LiveUnavailable("Wikipedia could not be reached just now.") from error
+    pages = response.json().get("query", {}).get("pages", {})
+    for page in pages.values():
+        if "extract" in page and page["extract"].strip():
+            return str(page["title"]), str(page["extract"])
+    raise LiveUnavailable("Wikipedia has no article at that link.")
