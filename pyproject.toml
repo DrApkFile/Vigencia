@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vigencia"
+version = "0.1.0"
+description = "Dated answers from a temporal knowledge graph on HydraDB, scored on TimeQA hard."
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "pydantic==2.12.4",
+    "httpx==0.28.1",
+    "selfgraph @ git+https://github.com/hydra-db/selfgraph@935488f9",
+]
+
+[dependency-groups]
+dev = ["pytest==9.0.1", "hypothesis==6.148.2", "ruff==0.14.5", "pyright==1.1.407"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vigencia"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "C4", "SIM", "ERA", "PL", "RUF"]
+ignore = ["PLR2004", "PLR0913"]
+
+[tool.pyright]
+include = ["src", "tests", "scripts"]
+exclude = ["vendor"]
+typeCheckingMode = "strict"
+pythonVersion = "3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
