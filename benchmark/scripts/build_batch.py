@@ -53,6 +53,9 @@ TEST_MINIMUM_QUESTIONS = 1000  # test.hard questions; set from the Kaggle dev sp
 # A backup batch, built before any test answer existed, in case Kaggle's GPU queue leaves too little time for
 # test1. Same seed-1337 page order, so its pages are the first pages of test1 (decision log, 13 Dec 20:00).
 TEST_SMALL_MINIMUM_QUESTIONS = 500
+# The same Gemma 4 26B-A4B weights served by the Gemini API, at full precision. Only used for a test batch
+# when Kaggle's GPU queue leaves no time for the Kaggle run (decision log, 13 Dec 23:15).
+API_MODEL_ID = "gemma-4-26b-a4b-it@gemini-api"
 TEST_ARMS: tuple[str, ...] = ("A0", "A1k10", "A2k10", "A3k10", "A4")
 
 
@@ -83,7 +86,11 @@ def set_requests(question_set: QuestionSet, embeddings: Embeddings, arms: tuple[
 
 
 def test_first_batch(
-    embeddings_from: str, batch: str = "test1", minimum: int = TEST_MINIMUM_QUESTIONS
+    embeddings_from: str,
+    batch: str = "test1",
+    minimum: int = TEST_MINIMUM_QUESTIONS,
+    model_id: str = KAGGLE_MODEL_ID,
+    with_dev: bool = True,
 ) -> tuple[list[LlmRequest], dict[str, object]]:
     """A seeded whole-page sample of the test pages, plus the dev slice again, both at the 6K page parts.
 
@@ -104,17 +111,17 @@ def test_first_batch(
         pages=tuple(sorted(links)),
         part_chars=PAGE_PART_CHARS,
     )
-    cache = ReplyCache(CACHE_DIR, KAGGLE_MODEL_ID)
+    cache = ReplyCache(CACHE_DIR, model_id)
     requests = [
         request
-        for question_set in (dev, test)
+        for question_set in ((dev, test) if with_dev else (test,))
         for request in set_requests(question_set, embeddings, TEST_ARMS)
-        if cache.successful(request.request_id(KAGGLE_MODEL_ID)) is None
+        if cache.successful(request.request_id(model_id)) is None
     ]
     manifest: dict[str, object] = {
         "batch": batch,
         "seed": SEED,
-        "model_id": KAGGLE_MODEL_ID,
+        "model_id": model_id,
         "embeddings_from": embeddings_from,
         "sets": {"dev": dev.as_manifest(), "test": test.as_manifest()},
         "arms": list(TEST_ARMS),
@@ -147,19 +154,34 @@ def main() -> None:
     parser.add_argument("--batch", choices=("dev1", "test1", "test1s"), default="dev1")
     parser.add_argument("--embeddings-from", default="dev1", help="the batch whose returned vectors to search")
     parser.add_argument("--out", type=Path)
+    parser.add_argument(
+        "--backend",
+        choices=("kaggle", "gemini-api"),
+        default="kaggle",
+        help="gemini-api builds the test set alone, for the same model served by the Gemini API",
+    )
     args = parser.parse_args()
-    out: Path = args.out or WORK_DIR / "batches" / args.batch
+    api = args.backend == "gemini-api"
+    if api and args.batch == "dev1":
+        parser.error("the API fallback is for a test batch only")
+    model_id = API_MODEL_ID if api else KAGGLE_MODEL_ID
+    batch = f"{args.batch}-api" if api else args.batch
+    out: Path = args.out or WORK_DIR / "batches" / batch
     out.mkdir(parents=True, exist_ok=True)
     if args.batch == "dev1":
         requests, manifest = dev_first_batch()
         embedded = write_embed_texts(out / "embed_texts.jsonl")
     elif args.batch == "test1s":
-        requests, manifest = test_first_batch(args.embeddings_from, "test1s", TEST_SMALL_MINIMUM_QUESTIONS)
+        requests, manifest = test_first_batch(
+            args.embeddings_from, batch, TEST_SMALL_MINIMUM_QUESTIONS, model_id, with_dev=not api
+        )
         embedded = 0
     else:
-        requests, manifest = test_first_batch(args.embeddings_from)
+        requests, manifest = test_first_batch(
+            args.embeddings_from, batch, TEST_MINIMUM_QUESTIONS, model_id, with_dev=not api
+        )
         embedded = 0
-    written = export_requests(requests, KAGGLE_MODEL_ID, out / "requests.jsonl")
+    written = export_requests(requests, model_id, out / "requests.jsonl")
     kinds: dict[str, int] = {}
     for request in requests:
         arm = request.label.split("|", 1)[0]
