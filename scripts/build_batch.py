@@ -13,7 +13,7 @@ from vigencia.retrieval import Bm25Index
 from vigencia.samples import DEV_GO_NO_GO_SIZE, whole_page_sample
 from vigencia.timeqa import SplitName, load_pages, load_questions
 
-PAGE_PART_CHARS = 12_000
+DEV1_PAGE_PART_CHARS = 12_000  # dev1 was sent with 12K-char parts; later batches use graph.PAGE_PART_CHARS
 BM25_DEPTHS = (5, 10, 20)
 EMBED_SPLITS: tuple[SplitName, ...] = ("dev.hard", "test.hard", "human_test.hard")
 
@@ -29,7 +29,7 @@ def dev_first_batch() -> tuple[list[LlmRequest], dict[str, object]]:
     requests: list[LlmRequest] = []
     for link in sorted({q.page_link for q in questions}):
         page = pages[link]
-        for part_number, part in enumerate(page_parts(page, PAGE_PART_CHARS), start=1):
+        for part_number, part in enumerate(page_parts(page, DEV1_PAGE_PART_CHARS), start=1):
             requests.append(extract_request(f"extract|{link}|{part_number}", titles[link], numbered_page_part(part)))
     for question in questions:
         requests.append(parse_request(f"parse|{question.question_id}", question.text))
@@ -50,7 +50,7 @@ def dev_first_batch() -> tuple[list[LlmRequest], dict[str, object]]:
         "model_id": KAGGLE_MODEL_ID,
         "questions": [q.question_id for q in questions],
         "pages": sorted({q.page_link for q in questions}),
-        "page_part_chars": PAGE_PART_CHARS,
+        "page_part_chars": DEV1_PAGE_PART_CHARS,
         "bm25_depths": list(BM25_DEPTHS),
     }
     return requests, manifest
