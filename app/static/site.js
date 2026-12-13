@@ -161,7 +161,10 @@ async function ask(question, benchmarkItem) {
     }
     if (result.status === "answered") {
       parts.push(factCard(result.answer, "On record"));
+      const shown = new Set([result.answer.value]);
       for (const other of result.also_in_window || []) {
+        if (shown.has(other.value)) continue;
+        shown.add(other.value);
         parts.push(el("p", { class: "hint" }, `Also on record in that time: ${other.value} (${span(other)}).`));
       }
     } else {
