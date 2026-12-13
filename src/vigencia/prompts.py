@@ -6,7 +6,7 @@ from vigencia.relations import relation_vocabulary_text
 
 ANSWER_DECODING: Final = Decoding(max_output_tokens=64)
 PARSE_DECODING: Final = Decoding(max_output_tokens=200)
-EXTRACT_DECODING: Final = Decoding(max_output_tokens=3000)
+EXTRACT_DECODING: Final = Decoding(max_output_tokens=4096)
 
 NO_CONTEXT: Final = "(No documents are given. Answer from what you know.)"
 
@@ -65,7 +65,7 @@ Rules:
 Relation labels:
 {vocabulary}
 
-Reply with the JSON object only."""
+Reply with the JSON object only, written compactly with no indentation."""
 
 
 def answer_request(label: str, question: str, context: str) -> LlmRequest:

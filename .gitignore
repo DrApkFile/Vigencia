@@ -8,3 +8,5 @@ data/work/
 secrets/
 .pytest_cache/
 .ruff_cache/
+
+# Kaggle run outputs and the handoff bundle are rebuilt from scripts
