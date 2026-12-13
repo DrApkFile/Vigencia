@@ -124,6 +124,12 @@ function relationBlock(relation, facts, range, options = {}) {
     seen.add(key);
     return true;
   });
+  if (options.limit && options.window && sorted.length > options.limit) {
+    const middle = (options.window.first + options.window.last) / 2;
+    const distance = (fact) => (fact.start === null ? 1e9 : Math.abs((fact.start + (fact.end ?? fact.start)) / 2 - middle));
+    const kept = new Set([...sorted].sort((a, b) => distance(a) - distance(b)).slice(0, options.limit));
+    sorted.splice(0, sorted.length, ...sorted.filter((fact) => kept.has(fact)));
+  }
   const head = el("div", { class: "relation-head" },
     el("h3", {}, relation.replaceAll("_", " ")),
     range ? el("span", { class: "axis" }, `${yearOf(range.low)} to ${yearOf(range.high)}`) : null);
@@ -294,7 +300,7 @@ async function showcase() {
           el("p", { class: `mono-label ${ours.exact ? "mend" : "bad"}` }, "Vigencia · dated graph"),
           el("p", { class: ours.exact ? "said good" : "said strike" }, ours.said || "not on record"),
           el("p", { class: "small" }, `on record ${span(result.answer)} · ${ours.exact ? "marked right" : "marked wrong"}`))),
-      relationBlock(r.relation, result.timeline, range, { window, hit: result.answer, compact: true }),
+      relationBlock(r.relation, result.timeline, range, { window, hit: result.answer, compact: true, limit: 4 }),
       el("div", { class: "badges" },
         el("span", { class: "badge mend" }, `benchmark answer: ${item.gold.join(" or ")}`),
         el("span", { class: "badge bad" }, "the time asked about")),

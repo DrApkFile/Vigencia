@@ -152,7 +152,7 @@ em { color: var(--ink); }
 }
 .hero-grid { position: relative; display: grid; gap: 3rem; padding-top: 8rem; padding-bottom: 4rem; }
 @media (min-width: 640px) { .hero-grid { padding-top: 10rem; } }
-@media (min-width: 1024px) { .hero-grid { grid-template-columns: 1.05fr 1fr; align-items: end; } }
+@media (min-width: 1024px) { .hero-grid { grid-template-columns: 1.05fr 1fr; align-items: center; } }
 .hero-title { margin: 1.5rem 0 0; font-size: clamp(3.2rem, 9vw, 6.6rem); line-height: 0.92; letter-spacing: -0.02em; }
 .hero-lede { margin: 1.5rem 0 0; max-width: 32rem; font-size: 1.1rem; color: var(--stone-300); }
 .hero-sub { margin: 0.75rem 0 0; max-width: 32rem; font-size: 14px; color: var(--stone-500); }
