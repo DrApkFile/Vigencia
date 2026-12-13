@@ -4,46 +4,33 @@ import argparse
 import json
 from pathlib import Path
 
+from vigencia.arms import BM25_DEPTHS, BaselineContexts
 from vigencia.config import SEED, WORK_DIR
-from vigencia.contexts import numbered_page_part, page_parts, page_title, paragraphs_context, whole_page_context
+from vigencia.contexts import numbered_page_part, page_parts
 from vigencia.llm.batch import KAGGLE_MODEL_ID, export_requests
 from vigencia.llm.requests import LlmRequest
-from vigencia.prompts import NO_CONTEXT, answer_request, extract_request, parse_request
-from vigencia.retrieval import Bm25Index
+from vigencia.prompts import extract_request, parse_request
 from vigencia.samples import DEV_GO_NO_GO_SIZE, whole_page_sample
 from vigencia.timeqa import SplitName, load_pages, load_questions
 
 DEV1_PAGE_PART_CHARS = 12_000  # dev1 was sent with 12K-char parts; later batches use graph.PAGE_PART_CHARS
-BM25_DEPTHS = (5, 10, 20)
 EMBED_SPLITS: tuple[SplitName, ...] = ("dev.hard", "test.hard", "human_test.hard")
 
 
 def dev_first_batch() -> tuple[list[LlmRequest], dict[str, object]]:
     questions = whole_page_sample(load_questions("dev.hard"), DEV_GO_NO_GO_SIZE)
     pages = load_pages("dev.hard")
-    titles = {link: page_title(page) for link, page in pages.items()}
-    paragraph_by_id = {p.paragraph_id: p for page in pages.values() for p in page.paragraphs}
-    paragraph_index = Bm25Index([(p.paragraph_id, p.text) for p in paragraph_by_id.values()])
-    page_index = Bm25Index([(link, titles[link] + "\n" + page.text) for link, page in pages.items()])
-
+    contexts = BaselineContexts.of(pages)
     requests: list[LlmRequest] = []
     for link in sorted({q.page_link for q in questions}):
         page = pages[link]
         for part_number, part in enumerate(page_parts(page, DEV1_PAGE_PART_CHARS), start=1):
-            requests.append(extract_request(f"extract|{link}|{part_number}", titles[link], numbered_page_part(part)))
+            part_text = numbered_page_part(part)
+            requests.append(extract_request(f"extract|{link}|{part_number}", contexts.titles[link], part_text))
     for question in questions:
         requests.append(parse_request(f"parse|{question.question_id}", question.text))
     for question in questions:
-        qid = question.question_id
-        requests.append(answer_request(f"A0|{qid}", question.text, NO_CONTEXT))
-        hits = paragraph_index.search(question.text, max(BM25_DEPTHS))
-        for depth in BM25_DEPTHS:
-            chosen = [paragraph_by_id[hit.doc_id] for hit in hits[:depth]]
-            requests.append(answer_request(f"A2k{depth}|{qid}", question.text, paragraphs_context(chosen, titles)))
-        top_page = page_index.search(question.text, 1)
-        if top_page:
-            requests.append(answer_request(f"A4|{qid}", question.text, whole_page_context(pages[top_page[0].doc_id])))
-        requests.append(answer_request(f"A5|{qid}", question.text, whole_page_context(pages[question.page_link])))
+        requests.extend(contexts.requests_for(question).values())
     manifest: dict[str, object] = {
         "batch": "dev1",
         "seed": SEED,

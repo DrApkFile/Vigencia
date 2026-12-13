@@ -52,6 +52,9 @@ class ReplyCache:
             for reply in replies:
                 if reply.model_id != self.model_id:
                     raise ValueError(f"reply for {reply.model_id} offered to the cache of {self.model_id}")
+                known = self._replies.get(reply.request_id)
+                if known is not None and known.ok:
+                    continue
                 record = {field: getattr(reply, field) for field in CACHE_FIELDS}
                 handle.write(json.dumps(record, ensure_ascii=False) + "\n")
                 self._replies[reply.request_id] = reply
