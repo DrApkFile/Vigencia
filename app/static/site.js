@@ -241,12 +241,18 @@ function answerView(result, benchmarkItem) {
   }
   if (result.timeline && result.timeline.length && r) {
     const range = rangeOf(result.timeline, window);
-    parts.push(el("p", { class: "mono-label sub-title" }, `Everything on record of this kind`));
-    parts.push(relationBlock(r.relation, result.timeline, range, { window, hit: result.answer }));
+    const near = 6;
+    parts.push(el("p", { class: "mono-label sub-title" }, result.timeline.length > near ? "On record around that time" : "Everything on record of this kind"));
+    parts.push(relationBlock(r.relation, result.timeline, range, { window, hit: result.answer, limit: near }));
     parts.push(el("div", { class: "legend" },
       result.status === "answered" ? el("span", { class: "l-hit" }, "the answer") : null,
       el("span", { class: "l-other" }, "other facts"),
       window ? el("span", { class: "l-window" }, "the time you asked about") : null));
+    if (result.timeline.length > near) {
+      parts.push(el("details", { class: "everything" },
+        el("summary", {}, `Show all ${result.timeline.length} facts of this kind`),
+        relationBlock(r.relation, result.timeline, range, { window, hit: result.answer })));
+    }
   }
   if (benchmarkItem) parts.push(compareBlock(benchmarkItem));
   return el("div", { class: "answer-in" }, ...parts);
