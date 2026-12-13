@@ -216,6 +216,8 @@ async def ask(body: AskBody) -> dict[str, object]:
         "relation": parsed.relation_label,
         "relation_meaning": RELATION_MEANINGS.get(parsed.relation_label, ""),
         "when": window_text(parsed.window),
+        "window_first": parsed.window.span.first,
+        "window_last": parsed.window.span.last,
         "read_by": read_by,
     }
     entity = await resolve_subject(graph(), parsed.subject)

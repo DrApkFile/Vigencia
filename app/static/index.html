@@ -3,68 +3,169 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Vigencia: who held what, and when</title>
+<meta name="description" content="Ask who held a role, a team or an employer at a given time. Vigencia answers from a dated timeline in HydraDB, shows the sentence it came from, and says not on record instead of guessing.">
+<link rel="preload" href="/static/fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/geist-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/site.css">
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <h1>Vigencia</h1>
-    <p class="lede">Ask who held a role, a team or an employer at a given time. Every answer is read from a dated
-      timeline in HydraDB and shows the sentence it came from. When nothing on record covers that time, it says
-      <em>not on record</em> instead of guessing.</p>
+<div class="loader" aria-hidden="true">
+  <p class="loader-line display">Checking the dates&hellip;</p>
+</div>
+
+<header class="topbar">
+  <nav class="pill nav" aria-label="Main">
+    <a class="brand" href="#top" aria-label="Vigencia, top of the page">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
+        <path d="M3 6.5H12" stroke="#78716c" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1.4 2.4"/>
+        <path d="M6 11H17" stroke="#6ee7b7" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M9 15.5H19" stroke="#ff5a47" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="1.4 2.4"/>
+        <path d="M13 3.5V18.5" stroke="#f4f1ea" stroke-width="1.2" stroke-linecap="round"/>
+        <circle cx="13" cy="11" r="2.2" fill="#f4f1ea"/>
+      </svg>
+      <span class="wide">Vigencia</span>
+    </a>
+    <a class="navlink" href="#ask">Ask</a>
+    <a class="navlink" href="#timelines">Timelines</a>
+    <a class="navlink" href="#results">Results</a>
+    <a class="navlink wide-inline" href="#how">How it works</a>
+  </nav>
+  <div class="pill actions">
+    <a class="ghlink" href="https://github.com/DrApkFile/Vigencia" aria-label="Vigencia on GitHub">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 .2Z"/></svg>
+      <span class="wide">GitHub</span>
+    </a>
+    <a class="cta-small" href="#ask">Ask a question</a>
   </div>
 </header>
 
-<main class="wrap">
-  <section class="ask-everywhere card">
-    <form id="ask-form">
-      <label for="question">Ask a question</label>
-      <div class="row">
-        <input id="question" autocomplete="off" placeholder="Which team did the player Rivaldo belong to in May 2004?">
-        <button type="submit">Ask</button>
+<main id="top">
+  <section class="hero">
+    <div class="hero-lines" id="hero-lines" aria-hidden="true"></div>
+    <div class="hero-fade" aria-hidden="true"></div>
+    <div class="wrap hero-grid">
+      <div class="rise">
+        <p class="kicker">Vigencia</p>
+        <p class="meta">Dated memory &middot; HydraDB + SelfGraph &middot; TimeQA hard</p>
+        <h1 class="display hero-title">Right person.<br>Wrong year.<br><span class="italic">Still wrong.</span></h1>
+        <p class="hero-lede">Ask who held a role, a team or an employer at a given time. Vigencia answers from a dated
+          timeline in HydraDB and shows the sentence it came from.</p>
+        <p class="hero-sub">When nothing on record covers that time, it says <em>not on record</em> instead of
+          guessing. The answer is picked by code reading dates, not by a model.</p>
+        <div class="buttons">
+          <a class="button primary" href="#ask">Try it yourself &rarr;</a>
+          <a class="button ghost" href="#timelines">Browse timelines</a>
+        </div>
       </div>
-      <p class="hint" id="ask-hint"></p>
-    </form>
-    <div id="answer" hidden></div>
+      <div class="rise-late">
+        <div class="panel showcase" id="showcase" hidden></div>
+      </div>
+    </div>
   </section>
 
-  <div class="columns">
-    <aside class="card">
-      <label for="search">People on record</label>
-      <input id="search" autocomplete="off" placeholder="Search a name">
-      <ul id="people"></ul>
-      <details class="add">
-        <summary>Add someone</summary>
-        <form id="add-form">
-          <label for="wiki">English Wikipedia link</label>
-          <input id="wiki" placeholder="https://en.wikipedia.org/wiki/...">
-          <p class="hint">or paste a biography</p>
-          <input id="add-title" placeholder="Their name">
-          <textarea id="add-text" rows="5" placeholder="A few paragraphs with dates"></textarea>
-          <button type="submit">Add</button>
-          <p class="hint">The model reads the page; only facts whose quote is found in the text are kept. People you add stay until the site restarts.</p>
-          <p class="hint" id="add-status"></p>
-        </form>
-      </details>
-    </aside>
+  <section class="wrap section" id="ask">
+    <p class="kicker">Try it</p>
+    <h2 class="display section-title">Ask about a date. Get the sentence back.</h2>
+    <p class="section-lede" id="ask-hint"></p>
+    <div class="panel ask-panel">
+      <form id="ask-form">
+        <label class="mono-label" for="question">Your question</label>
+        <div class="ask-row">
+          <input id="question" autocomplete="off" placeholder="Which team did the player Rivaldo belong to in May 2004?">
+          <button type="submit" class="button primary">Ask &rarr;</button>
+        </div>
+        <div class="chips" id="try-chips"></div>
+      </form>
+      <div id="answer" hidden></div>
+    </div>
+  </section>
 
-    <section class="card" id="person-card">
-      <p class="empty">Pick someone to see their timeline, or ask a question above.</p>
-    </section>
-  </div>
+  <section class="wrap section" id="timelines">
+    <p class="kicker">Timelines</p>
+    <h2 class="display section-title">Everyone on record, with every date.</h2>
+    <p class="section-lede">Each line is a fact read back from HydraDB just now, with the sentence it was taken from.
+      Pick a person, or add one from Wikipedia.</p>
+    <div class="columns">
+      <aside class="panel people-panel">
+        <label class="mono-label" for="search">People on record</label>
+        <input id="search" autocomplete="off" placeholder="Search a name">
+        <ul id="people"></ul>
+        <details class="add">
+          <summary>Add someone</summary>
+          <form id="add-form">
+            <label class="mono-label" for="wiki">English Wikipedia link</label>
+            <input id="wiki" placeholder="https://en.wikipedia.org/wiki/...">
+            <p class="hint">or paste a biography</p>
+            <input id="add-title" placeholder="Their name">
+            <textarea id="add-text" rows="5" placeholder="A few paragraphs with dates"></textarea>
+            <button type="submit" class="button primary">Add</button>
+            <p class="hint">The model reads the page; only facts whose quote is found in the text are kept. People you
+              add stay until the site restarts.</p>
+            <p class="hint" id="add-status"></p>
+          </form>
+        </details>
+      </aside>
+      <section class="panel" id="person-card">
+        <p class="empty">Pick someone to see their timeline, or ask a question above.</p>
+      </section>
+    </div>
+  </section>
 
-  <section class="card" id="results-card" hidden>
-    <h2>How it scores</h2>
-    <p class="hint" id="results-note"></p>
-    <table id="results"></table>
+  <section class="wrap section" id="results" hidden>
+    <p class="kicker">The result</p>
+    <h2 class="display section-title">Same questions. Same model. Different memory.</h2>
+    <p class="section-lede" id="results-note"></p>
+    <div class="figures" id="figures"></div>
+    <div class="panel table-panel">
+      <table id="results-table"></table>
+    </div>
+    <p class="hint results-foot">Exact match is the official TimeQA scorer. A wrong answer is a confident answer the
+      scorer marks wrong; a stale answer is a wrong answer that was true at another time. Every run, kept or not, is in
+      the repo.</p>
+  </section>
+
+  <section class="wrap section" id="how">
+    <p class="kicker">How it works</p>
+    <h2 class="display section-title">Dates go in once. Answers are looked up.</h2>
+    <p class="section-lede">A model is good at reading a sentence and bad at keeping track of when things stopped
+      being true. Vigencia uses it only for the first part.</p>
+    <ol class="steps">
+      <li class="panel">
+        <p class="mono-label">Step 1</p>
+        <h3>Read</h3>
+        <p>A model reads a biography and writes each role, team or employer as a fact with a start and an end. A fact
+          whose quote is not found in the text is dropped.</p>
+      </li>
+      <li class="panel">
+        <p class="mono-label">Step 2</p>
+        <h3>Store</h3>
+        <p>The facts go into HydraDB through SelfGraph as a dated graph: person, kind of fact, value, start, end and
+          the source sentence.</p>
+      </li>
+      <li class="panel">
+        <p class="mono-label">Step 3</p>
+        <h3>Ask</h3>
+        <p>A question becomes three things: who, which kind of fact, and which time. Benchmark wording is read by
+          fixed rules; other wording by the model.</p>
+      </li>
+      <li class="panel">
+        <p class="mono-label">Step 4</p>
+        <h3>Answer</h3>
+        <p>Code reads that person's facts back from HydraDB and keeps the ones whose dates cover the time asked. If
+          none does, the answer is not on record.</p>
+      </li>
+    </ol>
   </section>
 </main>
 
-<footer class="wrap">
-  <p>Open source: <a href="https://github.com/DrApkFile/Vigencia">github.com/DrApkFile/Vigencia</a>.
-    Timelines are drawn from Wikipedia text in the TimeQA benchmark (CC BY-SA). Answers come from code reading
-    HydraDB, not from a model.</p>
+<footer class="footer">
+  <div class="wrap footer-row">
+    <p>Vigencia. Built on HydraDB for the Prove It hackathon. Timelines are drawn from Wikipedia text in the TimeQA
+      benchmark (CC BY-SA).</p>
+    <p class="footer-links"><a href="https://github.com/DrApkFile/Vigencia">Source</a><a href="#results">Scores</a></p>
+  </div>
 </footer>
 <script src="/static/site.js"></script>
 </body>
