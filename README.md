@@ -5,7 +5,7 @@ time-scoped questions ("Which team did she play for in 2014?", "What post did he
 fact, its dates and the sentence it came from. When nothing on record covers the time asked about, it says
 **not on record** and why, instead of guessing.
 
-- **Try it:** the deployed site (link added once it is live)
+- **Try it:** [vigencia-production.up.railway.app](https://vigencia-production.up.railway.app/). It sleeps when nobody has visited for a while, so the first load can take a moment
 - **Check the numbers:** [`benchmark/`](benchmark/README.md) replays every recorded model reply, with no key and no GPU
 - **What was fixed before the test run:** [`benchmark/PREREGISTRATION.md`](benchmark/PREREGISTRATION.md)
 
