@@ -1,0 +1,69 @@
+{
+  "model_id": "gemma-4-26B-A4B-it-Q4_0@llama.cpp-kaggle-2xT4",
+  "llama_cpp_tag": "b13209",
+  "llama_cpp_commit": "a48159cd9903ccaaa585f393ec086a0a921d89b5",
+  "started_utc": "2026-12-13T13:14:10Z",
+  "batch": "dev1",
+  "cuda": {
+    "driver_supports": "13.0",
+    "toolkit": "13.0"
+  },
+  "llama_cpp_cmake": {
+    "mode": "driver library given",
+    "args": [
+      "-DCUDA_cuda_driver_LIBRARY=/usr/local/nvidia/lib64/libcuda.so"
+    ]
+  },
+  "llama_cpp_build_seconds": 2429.6,
+  "model": {
+    "repo": "ggml-org/gemma-4-26B-A4B-it-GGUF",
+    "revision": "1ca99aae748b4b01f609fa51eb23682ee5f00b85",
+    "file": "gemma-4-26B-A4B-it-Q4_0.gguf",
+    "bytes": 14618145824,
+    "sha256": "d208665ab1cd3a69f7a9a4bc59430e8448c8093d9b06334f566ac59d6d504a03"
+  },
+  "embeddings": {
+    "model": "BAAI/bge-base-en-v1.5",
+    "count": 47679,
+    "dim": 768,
+    "seconds": 69.5
+  },
+  "server_args": [
+    "-m",
+    "/tmp/vigencia/model/gemma-4-26B-A4B-it-Q4_0.gguf",
+    "-ngl",
+    "99",
+    "-sm",
+    "layer",
+    "-c",
+    "65536",
+    "-np",
+    "4",
+    "-fa",
+    "on",
+    "--jinja",
+    "--reasoning",
+    "off",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8080",
+    "--metrics"
+  ],
+  "resumed_from_earlier_output": 0,
+  "requests_seconds": 4741.8,
+  "requests_total": 1910,
+  "requests_ok": 1910,
+  "requests_failed": 0,
+  "hit_token_cap": 30,
+  "reasoning_chars_total": 0,
+  "prompt_tokens": 2434898,
+  "output_tokens": 307954,
+  "prompt_tokens_per_second_wall": 513.5,
+  "output_tokens_per_second_wall": 64.9,
+  "gpus": [
+    "Tesla T4",
+    "Tesla T4"
+  ],
+  "finished_utc": "2026-12-13T15:17:41Z"
+}
