@@ -9,10 +9,12 @@ from vigencia.oracle import load_gold_timelines
 from vigencia.scoring import exact_and_f1, normalize, prediction_for_scorer
 from vigencia.timeqa import Question, SplitName
 
+# The human rewordings share their timeline ids with test.hard, and human_annotated_test.json stores
+# [question, answers] pairs with no dates, so their timelines are read from annotated_test.json.
 ANNOTATION_FILES: Final[dict[SplitName, str]] = {
     "dev.hard": "annotated_dev.json",
     "test.hard": "annotated_test.json",
-    "human_test.hard": "human_annotated_test.json",
+    "human_test.hard": "annotated_test.json",
 }
 
 
