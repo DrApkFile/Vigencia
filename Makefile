@@ -31,6 +31,7 @@ eval:
 	test -f benchmark/data/work/batches/test1/requests.jsonl || $(PY) benchmark/scripts/build_batch.py --batch test1
 	$(PY) benchmark/scripts/cost_latency.py --batch test1 --set test
 	$(PY) benchmark/scripts/changed_answers.py --batch test1 --set test --split test.hard
+	$(PY) benchmark/scripts/by_type.py --set test
 
 # The site's preloaded timelines and benchmark answers, from cached runs (BATCHES like dev1:dev; RESULTS_ONLY like test1:test shows scores without loading those people)
 snapshot:

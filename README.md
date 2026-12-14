@@ -5,12 +5,25 @@ time-scoped questions ("Which team did she play for in 2014?", "What post did he
 fact, its dates and the sentence it came from. When nothing on record covers the time asked about, it says
 **not on record** and why, instead of guessing.
 
-- **Try it:** [vigencia-production.up.railway.app](https://vigencia-production.up.railway.app/). It sleeps when nobody has visited for a while, so the first load can take a moment
-- **Check the numbers:** [`benchmark/`](benchmark/README.md) replays every recorded model reply, with no key and no GPU
-- **What was fixed before the test run:** [`benchmark/PREREGISTRATION.md`](benchmark/PREREGISTRATION.md)
+| | |
+|---|---|
+| **Use it** | [vigencia-production.up.railway.app](https://vigencia-production.up.railway.app/): ask a dated question, browse 71 timelines, or paste your own document. It sleeps when nobody has visited for a while, so the first load can take a moment. |
+| **Built on** | HydraDB through SelfGraph, which does the real work: valid-time reads, answerable checks, numbered retrieval with citation checks, conflict flags, `known_at`, paths, `insert.text` and its MCP server. The one piece SelfGraph lacked, ending a fact on a date, is proposed upstream as [selfgraph#1521](https://github.com/hydra-db/selfgraph/issues/1521) with a pull request ready. |
+| **Headline** | TimeQA hard, official test split, scored once: **29.5 against vector search's 24.1** on the 821 questions whose answer changed over time (p = 0.004), using **a fifth of vector search's model tokens**. Over all test.hard questions, 34.9 against 32.2, which is not significant. A labelled second run that adds the source paragraphs scored **37.0 against 32.2** (p = 0.002). Reading the whole page still scores 37.7. |
+| **Rerun it** | `make data`, `make hydradb` (second terminal), `make eval`: replays every recorded model reply, with no key and no GPU ([`benchmark/`](benchmark/README.md)). |
+| **Evidence** | Test scored from commit [`ab91b6c`](https://github.com/DrApkFile/Vigencia/commit/ab91b6c) (answers requested from [`a8e0b3e`](https://github.com/DrApkFile/Vigencia/commit/a8e0b3e)); second run from [`e6d0043`](https://github.com/DrApkFile/Vigencia/commit/e6d0043). Per-question records in [`benchmark/evidence/`](benchmark/evidence/), what was fixed before the test in [`PREREGISTRATION.md`](benchmark/PREREGISTRATION.md), every choice with its time in [`DECISIONS.md`](docs/DECISIONS.md). |
+| **Who pays** | Compliance, due-diligence and legal teams who must show whether a person held a role on a given date: [section 5](#5-who-needs-this-and-would-they-pay). |
+
+<p>
+<img src="docs/img/ask-answer.jpg" width="38%" alt="An answer: Cruzeiro, on record Jan 2003 to Dec 2004, with the source sentence, the timeline around it, SelfGraph's answerable check and the numbered records it cites">
+<img src="docs/img/documents-conflict.jpg" width="58%" alt="A pasted profile, an update and an annual report: what was true in 2023, and two sources that disagree about who chaired the board, flagged by SelfGraph">
+</p>
+
+*Left: an answer with its dates, its source sentence and how SelfGraph answered. Right: three pasted documents, read by
+SelfGraph, with the two that disagree flagged.*
 
 This README goes product first: **what Vigencia does with SelfGraph**, **what it can't do yet**, **what we're
-fixing**, and **the benchmark** last.
+fixing**, **the benchmark**, and **who would pay for it**.
 
 ## 1. The product
 
@@ -49,6 +62,8 @@ newsroom), a confident answer from the wrong year is worse than no answer.
 | `known_at` (when the graph learned a fact) | **Documents:** "what did we know before the update arrived", next to "what was true in that year" |
 | `check_answerable`, `retrieve(numbered=True)`, `check_citations` | **Documents:** ask a question; the model answers only from the numbered records and must cite them, or says "Not on record" |
 | SelfGraph's MCP server (`selfgraph mcp`) | `make mcp` lets an AI assistant query Vigencia's graph read only (below) |
+
+![What changed for Rivaldo between 2001 and 2005: what started, what ended, what came and went, from SelfGraph's point-in-time reads](docs/img/what-changed.jpg)
 
 Moving the dates into SelfGraph cost nothing measurable: on dev its read gave the same answer as the earlier
 code read on 295 of 301 questions, and on test.hard it scored 34.6 against 34.9 (run `native1`, below). A read
@@ -142,13 +157,41 @@ Python client: 10 tools listed, no write tools, and `check_answerable` with `as_
 
 ## 4. The benchmark
 
+### Read these before trusting the tables
+
+- **Test was scored once, then one labelled second run.** The first run (`test1`) was scored once, from a commit
+  fixed before any test answer existed; nothing was tuned on test. The second run (G1+) was named in advance as the
+  fallback and fixed before its answers existed, but it is a second look at the same test questions, so its
+  numbers are less clean than the first run's. Dev did not predict its gain.
+- **Against vector search, the first run is a tie overall** (+2.7, 95% CI -0.4 to 5.9). The clear wins are on
+  answers that changed over time, and, for the second run, overall.
+- **Reading the whole page still scores higher** (37.7). Vigencia's case is the answers that changed, the cost,
+  the sources and the refusals, not top exact match.
+- **"Not on record" counts as right when no answer exists** (151 of the 1,001 test.hard questions), and Vigencia
+  is worse than retrieval there: it said so on 68.2% of them against vector search's 78.8%, because it more often
+  returns a fact the graph holds for that person.
+- **A sample, not the whole split:** 1,314 of the 4,067 test questions, drawn with a fixed seed, for time.
+- **The templates fit the benchmark's wording.** 986 of 1,314 test questions matched a fixed template. The human
+  rewordings mostly didn't, and Vigencia loses on them (25.9 against 31.6).
+- **The vector baseline is plain:** bge-base embeddings over passages, top 10, no reranker. A stronger retriever
+  could close the gap.
+- **The model is quantised** (Gemma 4 26B-A4B, Q4_0, on Kaggle). A fresh run won't match reply for reply;
+  `make eval` replays the cached replies, which is where every table comes from.
+- **The benchmark pages were read with our own prompt**, not SelfGraph's extraction, because that has no end
+  date. Documents on the site use SelfGraph's own extraction.
+- **5 pages sit in both the dev and test pools.** Dropping them changes nothing (figures below).
+- **One fix came after the test answers arrived and before any score existed:** how the scorer reads the
+  rewordings' timelines. It changes one stale count (decision log, 14 Dec 08:20).
+- **Cost is in tokens and seconds, not money.** Everything ran on an open-weight model on free GPUs, so we put no
+  price on it.
+
 ### Results
 
 TimeQA hard (Chen et al., 2021), official scorer, the same model behind every system (Gemma 4 26B-A4B, Q4_0,
 temperature 0, on Kaggle's free T4s).
 
 **Test (1,314 questions: a seeded sample of 1,001 test.hard questions and the 313 human rewordings on the same
-pages, scored once from commit `ab91b6c`, tag `test1-scoring-v3`; the test answers were requested from `a8e0b3e`, tag `test1-scoring-v2`):** reading the whole page beat Vigencia, as it did on dev.
+pages, scored once from commit [`ab91b6c`](https://github.com/DrApkFile/Vigencia/commit/ab91b6c); the test answers were requested from [`a8e0b3e`](https://github.com/DrApkFile/Vigencia/commit/a8e0b3e)):** reading the whole page beat Vigencia, as it did on dev.
 
 | System | Exact match, test.hard | Exact match, reworded | Trust score | Wrong answers | Stale answers |
 |---|---|---|---|---|---|
@@ -160,7 +203,6 @@ pages, scored once from commit `ab91b6c`, tag `test1-scoring-v3`; the test answe
 | Model alone (A0) | 15.1 | 15.0 | 15.1 | 0.0% | 0.0% |
 | Graph, ignoring dates (G0, control) | 12.2 | 16.6 | -56.0 | 68.2% | 16.7% |
 | Graph, shuffled dates (GR, control) | 15.5 | 15.0 | -20.0 | 36.5% | 13.4% |
-
 | Vigencia on SelfGraph's own reads (G1sg, run `native1`) | 34.6 | 25.9 | | | |
 | Vigencia plus source paragraphs (G1+, second run `test2`) | 37.0 | 27.2 | 7.9 | 28.7% | 4.6% |
 
@@ -235,6 +277,29 @@ by 8.3 points (95% CI 2.3 to 14.3). Its trust score did not beat the baselines. 
 dates are what make the graph work: shuffling them or ignoring them costs about 15 points. Trust score: +1 for
 a right answer or a correct "not on record", 0 for "not on record" when an answer existed, -1 for a wrong answer.
 
+### Accuracy by kind of question
+
+Test.hard, exact match in percent, 1,001 questions. Written by `make eval` to
+[`benchmark/evidence/test1/test/by_type.json`](benchmark/evidence/test1/test/by_type.json).
+
+| Kind of question | Questions | Vigencia (G1) | Second run (G1+) | Whole page | Vector search | Keyword search |
+|---|---|---|---|---|---|---|
+| All | 1,001 | 34.9 | 37.0 | 37.7 | 32.2 | 26.4 |
+| **Answer changed over time** | 821 | **29.5** | **31.9** | 32.0 | 24.1 | 16.1 |
+| Answer never changed | 29 | 13.8 | 13.8 | 13.8 | 17.2 | 6.9 |
+| No answer exists | 151 | 68.2 | 68.9 | 72.8 | 78.8 | 86.1 |
+| Sports team | 273 | 46.2 | 43.6 | 50.9 | 34.8 | 28.2 |
+| Position held | 160 | **30.6** | 28.8 | 27.5 | 21.2 | 19.4 |
+| Employer | 110 | 22.7 | **31.8** | 25.5 | 20.9 | 16.4 |
+| School | 93 | 35.5 | 36.6 | 38.7 | 37.6 | 35.5 |
+| Spouse | 45 | **68.9** | **68.9** | 46.7 | 48.9 | 28.9 |
+| Every other kind | 320 | 26.6 | 32.8 | 34.1 | 35.3 | 28.8 |
+
+Vigencia is strongest where dates decide the answer: spouses, posts held and answers that changed, where it beats
+vector search by 20, 9 and 5 points. Its weak spots are questions with no answer, where it returns a fact from a
+nearby year, and the long tail of rarer relations, where the reading step catches less. The 29 never-changed
+questions are too few to read much into.
+
 ### Cost and speed per question
 
 Test questions, Kaggle's two T4s running four requests at once, so times are indicative. Vigencia reads each page
@@ -256,6 +321,83 @@ pages), about 871 in and 783 out per test question if spread over them, and 71 s
 paid once per document, however many questions follow; retrieval pays its tokens on every question. Vector
 search also needs the passages embedded once (bge-base). `make eval` recomputes this table from the cached replies into
 [`benchmark/evidence/test1/test/cost_latency.json`](benchmark/evidence/test1/test/cost_latency.json).
+
+## 5. Who needs this, and would they pay
+
+### Who
+
+People whose job is to say whether someone held a role **on a given date**, and to show where that came from:
+
+- **KYC and AML analysts** at banks, fintechs and payment companies, screening customers and their directors for
+  politically exposed persons (PEPs). In the EU, a firm must keep treating a PEP who has left office as higher
+  risk for at least 12 months after they leave (AML Directive 2015/849, Article 22), so the date someone left a
+  post changes how the customer is handled.
+- **Due-diligence and background-check firms** checking board seats, directorships and employment history for
+  deals, suppliers and senior hires.
+- **Legal and audit teams** asking who was director, officer or signatory when a contract was signed or a filing
+  made.
+- **Newsrooms and fact-checkers** checking "she was minister when this happened".
+
+### The pain
+
+The answer is in their documents, spread across years: CVs, registry extracts, board minutes, annual reports,
+news. A search finds every mention of the person and the post, and an assistant picks one, often from the wrong
+year. On the 821 benchmark questions whose answer changed over time, vector search with the same model got 24.1%
+right. And an answer without its date and source sentence can't go into a case file, so the analyst rechecks it
+by hand anyway.
+
+### What they use now, and the gap
+
+- **Commercial PEP and sanctions databases** (for example LSEG World-Check, Dow Jones Risk & Compliance,
+  ComplyAdvantage): curated lists of who holds which public role. They cover the people on their lists, not the
+  customer's own documents, and they don't explain a disagreement between two of those documents.
+- **Web search, company registries and spreadsheets:** slow, and the date logic lives in the analyst's head.
+- **General AI assistants:** fast, but they answer from whichever passage they found and rarely say "not on record".
+
+### The wedge
+
+Point-in-time role checks over the customer's own documents. Paste a CV, a registry extract or minutes, and ask
+"was she on the board in March 2021?". Vigencia answers with the dated fact and its sentence, flags two sources
+that disagree, shows what was known before a later update arrived, and says "not on record" when nothing covers
+the date. Three things fit regulated buyers:
+
+- **Every answer can be audited:** the source sentence, the numbered records and SelfGraph's citation check.
+- **It is cheap per question:** most questions are a 6 ms graph read with no model call. Averaged, 202 model
+  tokens a question against 1,079 for vector search, and the reading is paid once per document.
+- **It runs on open weights:** the benchmark ran on Gemma on two free T4 GPUs, and HydraDB runs locally, so the
+  documents can stay inside the customer's network.
+
+### Pricing we would test
+
+Hypotheses to test with the first customers. Nobody has paid these prices.
+
+| Plan | For | Price to test |
+|---|---|---|
+| Analyst | One investigator or compliance analyst, web app | $49 a month per seat, up to 1,000 documents |
+| Team | A compliance or due-diligence team: shared document sets, export of answers with sources | $199 a month for 5 seats, then $39 a seat |
+| API | KYC and onboarding platforms adding point-in-time checks | About $0.01 per checked question, plus reading per page |
+| Private install | Banks that can't send documents out | Annual licence, open-weight model on their own hardware |
+
+The API price has room because most answers need no model call; the reading cost per page is the number to watch.
+
+### First customers we would approach
+
+1. **Fintechs and payment companies** that onboard business customers and must check their directors and any PEP
+   links, often with small compliance teams.
+2. **Boutique due-diligence and background-screening firms,** whose analysts already write dated reports with
+   sources.
+3. **Fact-check desks,** as design partners for reading quality on news text.
+
+### What is not proven
+
+- No customer has used Vigencia, and nobody has paid for it.
+- The benchmark is Wikipedia biographies. Registry extracts, minutes and CVs are messier, and reading quality on
+  them is untested.
+- "Not on record" means "not found in what was read", not "never true": on test.hard the reading missed the fact
+  behind 394 of the 850 questions that had an answer.
+- Two people with the same name across documents aren't reliably told apart yet.
+- Pasted text only, up to 6,000 characters. No PDF upload, accounts or audit log yet, and documents last until the
+  site restarts.
 
 ## Run it yourself
 

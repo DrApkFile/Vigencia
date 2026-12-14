@@ -1,0 +1,196 @@
+{
+  "runs": {
+    "A1k10": "test1",
+    "A2k10": "test1",
+    "A3k10": "test1",
+    "A4": "test1",
+    "G1": "test1",
+    "G1plus": "test2"
+  },
+  "splits": {
+    "test.hard": {
+      "all": {
+        "questions": 1001,
+        "A1k10": 32.2,
+        "A2k10": 26.4,
+        "A3k10": 30.4,
+        "A4": 37.7,
+        "G1": 34.9,
+        "G1plus": 37.0
+      },
+      "answer changed over time": {
+        "questions": 821,
+        "A1k10": 24.1,
+        "A2k10": 16.1,
+        "A3k10": 21.3,
+        "A4": 32.0,
+        "G1": 29.5,
+        "G1plus": 31.9
+      },
+      "answer never changed": {
+        "questions": 29,
+        "A1k10": 17.2,
+        "A2k10": 6.9,
+        "A3k10": 13.8,
+        "A4": 13.8,
+        "G1": 13.8,
+        "G1plus": 13.8
+      },
+      "no answer exists": {
+        "questions": 151,
+        "A1k10": 78.8,
+        "A2k10": 86.1,
+        "A3k10": 82.8,
+        "A4": 72.8,
+        "G1": 68.2,
+        "G1plus": 68.9
+      },
+      "relation: sports team": {
+        "questions": 273,
+        "A1k10": 34.8,
+        "A2k10": 28.2,
+        "A3k10": 34.4,
+        "A4": 50.9,
+        "G1": 46.2,
+        "G1plus": 43.6
+      },
+      "relation: position held": {
+        "questions": 160,
+        "A1k10": 21.2,
+        "A2k10": 19.4,
+        "A3k10": 20.0,
+        "A4": 27.5,
+        "G1": 30.6,
+        "G1plus": 28.8
+      },
+      "relation: employer": {
+        "questions": 110,
+        "A1k10": 20.9,
+        "A2k10": 16.4,
+        "A3k10": 19.1,
+        "A4": 25.5,
+        "G1": 22.7,
+        "G1plus": 31.8
+      },
+      "relation: school": {
+        "questions": 93,
+        "A1k10": 37.6,
+        "A2k10": 35.5,
+        "A3k10": 41.9,
+        "A4": 38.7,
+        "G1": 35.5,
+        "G1plus": 36.6
+      },
+      "relation: spouse": {
+        "questions": 45,
+        "A1k10": 48.9,
+        "A2k10": 28.9,
+        "A3k10": 42.2,
+        "A4": 46.7,
+        "G1": 68.9,
+        "G1plus": 68.9
+      },
+      "relation: every other kind": {
+        "questions": 320,
+        "A1k10": 35.3,
+        "A2k10": 28.8,
+        "A3k10": 30.9,
+        "A4": 34.1,
+        "G1": 26.6,
+        "G1plus": 32.8
+      }
+    },
+    "human_test.hard": {
+      "all": {
+        "questions": 313,
+        "A1k10": 31.6,
+        "A2k10": 26.2,
+        "A3k10": 30.7,
+        "A4": 35.1,
+        "G1": 25.9,
+        "G1plus": 27.2
+      },
+      "answer changed over time": {
+        "questions": 255,
+        "A1k10": 22.7,
+        "A2k10": 14.5,
+        "A3k10": 20.4,
+        "A4": 27.1,
+        "G1": 14.5,
+        "G1plus": 16.9
+      },
+      "answer never changed": {
+        "questions": 11,
+        "A1k10": 9.1,
+        "A2k10": 9.1,
+        "A3k10": 9.1,
+        "A4": 9.1,
+        "G1": 9.1,
+        "G1plus": 9.1
+      },
+      "no answer exists": {
+        "questions": 47,
+        "A1k10": 85.1,
+        "A2k10": 93.6,
+        "A3k10": 91.5,
+        "A4": 85.1,
+        "G1": 91.5,
+        "G1plus": 87.2
+      },
+      "relation: sports team": {
+        "questions": 34,
+        "A1k10": 38.2,
+        "A2k10": 26.5,
+        "A3k10": 41.2,
+        "A4": 38.2,
+        "G1": 44.1,
+        "G1plus": 38.2
+      },
+      "relation: position held": {
+        "questions": 6,
+        "A1k10": 16.7,
+        "A2k10": 16.7,
+        "A3k10": 16.7,
+        "A4": 16.7,
+        "G1": 33.3,
+        "G1plus": 33.3
+      },
+      "relation: employer": {
+        "questions": 9,
+        "A1k10": 66.7,
+        "A2k10": 55.6,
+        "A3k10": 66.7,
+        "A4": 77.8,
+        "G1": 11.1,
+        "G1plus": 44.4
+      },
+      "relation: school": {
+        "questions": 10,
+        "A1k10": 40.0,
+        "A2k10": 40.0,
+        "A3k10": 40.0,
+        "A4": 40.0,
+        "G1": 40.0,
+        "G1plus": 50.0
+      },
+      "relation: spouse": {
+        "questions": 14,
+        "A1k10": 64.3,
+        "A2k10": 28.6,
+        "A3k10": 35.7,
+        "A4": 50.0,
+        "G1": 64.3,
+        "G1plus": 71.4
+      },
+      "relation: every other kind": {
+        "questions": 240,
+        "A1k10": 27.5,
+        "A2k10": 24.6,
+        "A3k10": 27.5,
+        "A4": 32.5,
+        "G1": 20.8,
+        "G1plus": 21.2
+      }
+    }
+  }
+}
