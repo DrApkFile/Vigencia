@@ -33,8 +33,44 @@ newsroom), a confident answer from the wrong year is worse than no answer.
 TimeQA hard (Chen et al., 2021), official scorer, the same model behind every system (Gemma 4 26B-A4B, Q4_0,
 temperature 0, on Kaggle's free T4s).
 
-**Test:** being scored from the preregistered commit. This section is written only from that run's
-`benchmark/evidence/test1/` files.
+**Test (1,314 questions: a seeded sample of 1,001 test.hard questions and the 313 human rewordings on the same
+pages, scored once from tag `test1-scoring-v3`):** reading the whole page beat Vigencia, as it did on dev.
+
+| System | Exact match, test.hard | Exact match, reworded | Trust score | Wrong answers | Stale answers |
+|---|---|---|---|---|---|
+| Vigencia (G1) | 34.9 | 25.9 | 9.1 | 24.7% | 5.1% |
+| Whole page in the prompt (A4) | 37.7 | 35.1 | 11.9 | 25.5% | 5.5% |
+| Vector search, top 10 (A1k10) | 32.2 | 31.6 | 13.4 | 18.4% | 2.7% |
+| Vector and keyword fused, top 10 (A3k10) | 30.4 | 30.7 | 11.6 | 19.1% | 3.3% |
+| Keyword search, top 10 (A2k10) | 26.4 | 26.2 | 14.2 | 11.9% | 1.8% |
+| Model alone (A0) | 15.1 | 15.0 | 15.1 | 0.0% | 0.0% |
+| Graph, ignoring dates (G0, control) | 12.2 | 16.6 | -56.0 | 68.2% | 16.7% |
+| Graph, shuffled dates (GR, control) | 15.5 | 15.0 | -20.0 | 36.5% | 13.4% |
+
+Trust score, wrong and stale answers are on test.hard. The preregistered pass lines, on test.hard unless noted:
+
+- **H4, whole page:** it beat Vigencia by 2.8 points (95% CI -0.3 to 5.9) and by 4.3 over all 1,314 questions
+  (CI 1.7 to 7.1). Vigencia's stale-answer rate is slightly lower (5.1% against 5.5%), not a clear win.
+- **H1, vector search:** not met. Vigencia was 2.7 points ahead (CI -0.4 to 5.9); the line was 5 points with
+  the CI above 0.
+- **H2, reworded questions:** not met. Vigencia lost to vector search by 5.8 points (CI 1.0 to 10.5). Almost
+  none of the rewordings fit the fixed templates, so their parsing falls to the model, and the graph reads only
+  what that parse names.
+- **H3, the dates do the work:** met. Vigencia beat the same graph with dates ignored by 22.7 points
+  (CI 19.9 to 25.7) and with dates shuffled by 19.4 (CI 16.5 to 22.4).
+- **H6, trust:** not met. Its trust score was below every retrieval baseline (keyword search 14.2), and its
+  wrong-answer rate was higher.
+
+Handing the model the correct page (A5) scored 36.8 on test.hard; 53 of its 1,314 replies were missing and count as wrong. Vigencia did beat keyword search by 8.5 points (CI 5.3 to 11.7), the fused search by 4.5 (CI 1.4 to 7.6) and
+the model alone by 19.8. Without the 5 pages that sit in both the dev and test pools (1,283 questions left) the
+picture is the same: Vigencia 33.0, vector search 32.4, whole page 37.1. The same batch scored the dev slice
+again with the new extraction settings: Vigencia 31.2, whole page 39.2, vector search 32.6.
+
+One fix was made after the test answers arrived and before any test score existed: the scorer crashed reading
+the rewordings' timelines from a file with no dates, so it now reads them from `annotated_test.json`. It
+changes only the stale count for reworded questions (decision log, 14 Dec 08:20). Every file is in
+[`benchmark/evidence/test1/`](benchmark/evidence/test1/); the k5 and k20 retrieval rows there are empty
+because only depth 10 ran on test.
 
 **Dev (301 questions, used for every design choice):**
 
@@ -67,6 +103,7 @@ make test lint
 - It answers the 41 kinds of relation its question templates cover (teams, offices, employers, schools, awards and more).
   Anything else is "not on record".
 - The test run covers a seeded sample of 1,314 of the 4,067 test questions, for time; see the preregistration.
+- On test it did not beat reading the whole page or vector search, and its trust score was below the retrieval baselines.
 - One model only. Results may differ with another model.
 - Extraction is only as good as the model's reading: a fact the model misses is "not on record", never guessed.
 - People added on the site last until the site restarts (HydraDB 0.5.0's local store, `docs/REALITY_SPIKES.md`).

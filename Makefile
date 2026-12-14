@@ -22,10 +22,12 @@ import:
 
 eval:
 	$(PY) benchmark/scripts/run_eval.py --batch dev1 --set dev
+	$(PY) benchmark/scripts/run_eval.py --batch test1 --set test
+	$(PY) benchmark/scripts/run_eval.py --batch test1 --set dev
 
-# The site's preloaded timelines and benchmark answers, from cached runs (BATCHES like dev1:dev test1:test)
+# The site's preloaded timelines and benchmark answers, from cached runs (BATCHES like dev1:dev; RESULTS_ONLY like test1:test shows scores without loading those people)
 snapshot:
-	$(PY) scripts/build_site_snapshot.py $(BATCHES)
+	$(PY) scripts/build_site_snapshot.py $(BATCHES) --results-only $(RESULTS_ONLY)
 
 # The site on http://localhost:7860, with HydraDB started on a fresh store
 site:

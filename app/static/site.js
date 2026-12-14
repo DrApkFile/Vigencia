@@ -389,14 +389,20 @@ function showResults(results) {
   const pairs = Object.keys(results);
   if (!pairs.length) return;
   const pair = pairs.find((p) => p.endsWith(":test")) || pairs[0];
+  const devPair = pair.endsWith(":test") ? pairs.find((p) => p.endsWith(":dev")) : undefined;
   const arms = results[pair].arms;
-  const rows = Object.keys(ARM_NAMES).filter((arm) => arm in arms);
+  const devArms = devPair ? results[devPair].arms : {};
+  const rows = Object.keys(ARM_NAMES).filter((arm) => arm in arms && arms[arm].missing_replies < arms[arm].questions);
+  const label = pair.endsWith(":test") ? "test" : "dev";
+  const heads = ["System", `Exact match, ${label}`, ...(devPair ? ["Exact match, dev"] : []), "Wrong answers", "Stale answers"];
   const table = document.getElementById("results-table");
-  table.replaceChildren(el("tr", {}, ...["System", "Exact match", "Wrong answers", "Stale answers"].map((h) => el("th", {}, h))));
+  table.replaceChildren(el("tr", {}, ...heads.map((h) => el("th", {}, h))));
   for (const arm of rows) {
     const s = arms[arm];
+    const dev = devArms[arm];
     table.append(el("tr", { class: arm === "G1" ? "ours" : "" }, el("td", {}, ARM_NAMES[arm]),
       el("td", { class: "num" }, `${s.em.toFixed(1)}%`),
+      devPair ? el("td", { class: "num" }, dev ? `${dev.em.toFixed(1)}%` : "not run") : null,
       el("td", { class: "num" }, `${s.wrong_answer_rate.toFixed(1)}%`),
       el("td", { class: "num" }, `${s.stale_answer_rate.toFixed(1)}%`)));
   }
@@ -408,7 +414,7 @@ function showResults(results) {
       figure("stale answers", arms.G1.stale_answer_rate, others("stale_answer_rate"), "%", "Wrong answers that were true at another time."));
   }
   document.getElementById("results-note").textContent = pair.endsWith(":test")
-    ? `TimeQA hard, ${results[pair].questions} test questions, the same model behind every system.`
+    ? `TimeQA hard, ${results[pair].questions} test questions scored once${devPair ? ` and ${results[devPair].questions} development questions` : ""}, the same model behind every system. Reading the whole page scored higher than Vigencia on both; the dates are what make the graph work.`
     : `TimeQA hard, ${results[pair].questions} development questions, the same model behind every system. Test results are still being scored.`;
   document.getElementById("results").hidden = false;
 }

@@ -40,12 +40,24 @@ def evidence_by_key(batch: str, set_name: str) -> dict[str, dict[str, dict[str, 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("sets", nargs="+", help="batch:set pairs, for example dev1:dev test1:test")
+    parser.add_argument(
+        "--results-only",
+        nargs="*",
+        default=[],
+        help="batch:set pairs whose scores are shown but whose people are not loaded, to keep the site under 0.5 GB",
+    )
     args = parser.parse_args()
     pages_out: dict[str, dict[str, object]] = {}
     questions_out: dict[str, list[dict[str, object]]] = {}
     results: dict[str, object] = {}
-    for pair in args.sets:
+    for pair in [*args.results_only, *args.sets]:
         batch, set_name = pair.split(":")
+        summary_path = EVIDENCE_DIR / batch / set_name / "summary.json"
+        if summary_path.exists():
+            summary = json.loads(summary_path.read_text(encoding="utf-8"))
+            results[pair] = {"questions": summary["questions"], "arms": summary["arms"]}
+        if pair not in args.sets:
+            continue
         manifest = json.loads((WORK_DIR / "batches" / batch / "manifest.json").read_text(encoding="utf-8"))
         question_set = question_sets_of(manifest)[set_name]
         cache = ReplyCache(CACHE_DIR, str(manifest["model_id"]))
@@ -66,10 +78,6 @@ def main() -> None:
                 "facts": [asdict(fact) for fact in timeline.facts],
             }
         answers = evidence_by_key(batch, set_name)
-        summary_path = EVIDENCE_DIR / batch / set_name / "summary.json"
-        if summary_path.exists():
-            summary = json.loads(summary_path.read_text(encoding="utf-8"))
-            results[pair] = {"questions": summary["questions"], "arms": summary["arms"]}
         for question in question_set.questions():
             key = question_key(question)
             questions_out.setdefault(question.page_link, []).append(
