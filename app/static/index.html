@@ -29,6 +29,7 @@
     </a>
     <a class="navlink" href="#ask">Ask</a>
     <a class="navlink" href="#timelines">Timelines</a>
+    <a class="navlink" href="#documents">Documents</a>
     <a class="navlink" href="#results">Results</a>
     <a class="navlink wide-inline" href="#how">How it works</a>
   </nav>
@@ -109,6 +110,30 @@
       </aside>
       <section class="panel" id="person-card">
         <p class="empty">Pick someone to see their timeline, or ask a question above.</p>
+      </section>
+    </div>
+  </section>
+
+  <section class="wrap section" id="documents">
+    <p class="kicker">Your documents</p>
+    <h2 class="display section-title">Paste a document. See what was true, and when.</h2>
+    <p class="section-lede">SelfGraph reads the text into a dated graph with its own extraction. Add an update or a
+      second source, and it shows what changed, what you knew before, and where two sources disagree.</p>
+    <div class="columns">
+      <aside class="panel people-panel">
+        <form id="doc-form">
+          <p class="mono-label" id="doc-form-label">A new document</p>
+          <input id="doc-title" maxlength="120" placeholder="Title, such as a profile or a report">
+          <textarea id="doc-text" rows="8" maxlength="6000" placeholder="Paste text with dates: a bio, a board report, a contract history"></textarea>
+          <div class="chips" id="doc-samples"></div>
+          <button type="submit" class="button primary" id="doc-submit">Read with SelfGraph</button>
+          <button type="button" class="button ghost" id="doc-new" hidden>Start a new document</button>
+          <p class="hint">Up to 6,000 characters. Documents stay until the site restarts. The samples are made up.</p>
+          <p class="hint" id="doc-status"></p>
+        </form>
+      </aside>
+      <section class="panel" id="doc-card">
+        <p class="empty">Paste a document, or try the sample: a made-up profile, then an update, then a report that disagrees with it.</p>
       </section>
     </div>
   </section>

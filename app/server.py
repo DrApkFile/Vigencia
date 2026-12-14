@@ -3,7 +3,7 @@
 Every fact's dates live in SelfGraph's own valid time (vigencia.native_store): an answer is a SelfGraph range read
 of the question's window, ranked by the rules the benchmark scores. SelfGraph also checks the question is answerable,
 returns the cited path behind each answer, says what changed between two dates, and records pasted text as a
-source. No model writes the answer.
+source. No model writes the answer. Pasted documents (app.documents) are read by SelfGraph's own extraction.
 """
 
 import asyncio
@@ -22,6 +22,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, TypeAdapter
 from selfgraph import SelfGraph, neighbors_mermaid
 
+from app.documents import Documents
+from app.documents import router as documents_router
 from app.live import LiveModel, LiveUnavailable, wikipedia_text
 from vigencia.graph import PageTimeline, name_key
 from vigencia.native_store import all_spells, facts_as_of, month_date, read_window, store_timelines_native
@@ -101,6 +103,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Vigencia", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+app.include_router(documents_router(Documents(STATE.live)))
 
 
 def graph() -> SelfGraph:

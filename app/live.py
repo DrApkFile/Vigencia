@@ -1,7 +1,8 @@
 """The two steps the site sends to a model live: reading a free-form question, and reading a new page.
 
 Both use the same prompts and the same checks as the benchmark. The key comes only from the host's secret
-settings (GEMINI_API_KEY); without it the site still answers questions in the benchmark's wording.
+settings (GEMINI_API_KEY); without it the site still answers questions in the benchmark's wording. When Google
+turns Gemma away as busy, the site tries a second model once, and every reply says which model wrote it.
 """
 
 import os
@@ -16,14 +17,18 @@ import httpx
 
 from vigencia.graph import PAGE_PART_CHARS, PageTimeline, extraction_requests, name_key
 from vigencia.llm.gemini import FreeTierLimits, GeminiBackend
+from vigencia.llm.requests import LlmReply, LlmRequest
 from vigencia.model_output import ExtractionTally, facts_from_extraction, parsed_question_from_model
 from vigencia.prompts import parse_request
 from vigencia.question_parse import ParsedQuestion
 from vigencia.timeqa import Page, Paragraph
 
 LIVE_MODEL: Final = os.environ.get("VIGENCIA_LIVE_MODEL", "gemma-4-26b-a4b-it")
+FALLBACK_MODEL: Final = os.environ.get("VIGENCIA_FALLBACK_MODEL", "gemini-2.5-flash-lite")
 MAX_ADDED_CHARS: Final = 3 * PAGE_PART_CHARS
 ADDS_PER_VISITOR_PER_HOUR: Final = 3
+DOCUMENTS_PER_VISITOR_PER_HOUR: Final = 6
+DOCUMENT_QUESTIONS_PER_VISITOR_PER_HOUR: Final = 20
 WIKIPEDIA_LINK: Final = re.compile(r"^https?://en\.(?:m\.)?wikipedia\.org/wiki/(?P<title>[^?#]+)$")
 WIKIPEDIA_API: Final = "https://en.wikipedia.org/w/api.php"
 SITE_USER_AGENT: Final = "Vigencia/0.1 (open-source demo; https://github.com/DrApkFile/Vigencia)"
@@ -52,30 +57,50 @@ class VisitorLimit:
 class LiveModel:
     def __init__(self) -> None:
         key = os.environ.get("GEMINI_API_KEY", "").strip()
-        limits = FreeTierLimits(requests_per_minute=25, input_tokens_per_minute=12_000, concurrency=2)
-        self.backend = GeminiBackend(LIVE_MODEL, key, limits) if key else None
+        primary = FreeTierLimits(
+            requests_per_minute=25, input_tokens_per_minute=12_000, concurrency=2, timeout_seconds=40, attempts=2
+        )
+        fallback = FreeTierLimits(
+            requests_per_minute=10, input_tokens_per_minute=60_000, concurrency=2, timeout_seconds=40, attempts=2
+        )
+        self.backends = (
+            [GeminiBackend(LIVE_MODEL, key, primary), GeminiBackend(FALLBACK_MODEL, key, fallback)] if key else []
+        )
         self.adds = VisitorLimit(ADDS_PER_VISITOR_PER_HOUR)
+        self.documents = VisitorLimit(DOCUMENTS_PER_VISITOR_PER_HOUR)
+        self.questions = VisitorLimit(DOCUMENT_QUESTIONS_PER_VISITOR_PER_HOUR)
 
     @property
     def on(self) -> bool:
-        return self.backend is not None
+        return bool(self.backends)
+
+    def complete(self, request: LlmRequest) -> LlmReply:
+        """The first model that answers, Gemma first; a failed reply when every model refused."""
+        if not self.backends:
+            raise LiveUnavailable("The live model is off on this copy of the site.")
+        reply = self.backends[0].complete(request)
+        for backend in self.backends[1:]:
+            if reply.ok:
+                break
+            reply = backend.complete(request)
+        return reply
 
     def parse(self, question: str) -> ParsedQuestion | None:
-        if self.backend is None:
+        if not self.on:
             raise LiveUnavailable("The live question reader is off on this copy of the site.")
-        reply = self.backend.complete(parse_request(f"site-parse|{question}", question))
+        reply = self.complete(parse_request(f"site-parse|{question}", question))
         if not reply.ok:
             raise LiveUnavailable("The live model is busy. Try again in a minute.")
         return parsed_question_from_model(reply.text, question)
 
     def read_page(self, title: str, text: str) -> tuple[PageTimeline, ExtractionTally]:
-        if self.backend is None:
+        if not self.on:
             raise LiveUnavailable("Adding people needs the live model, which is off on this copy of the site.")
         page = page_from_text(title, text[:MAX_ADDED_CHARS])
         tally = ExtractionTally()
         timeline = PageTimeline(page.link, title, {name_key(title)})
         for number, (request, paragraphs) in enumerate(extraction_requests(page), start=1):
-            reply = self.backend.complete(request)
+            reply = self.complete(request)
             if not reply.ok:
                 raise LiveUnavailable("The live model is busy. Try again in a minute.")
             found = facts_from_extraction(reply.text, f"{page.link}#part{number}", paragraphs, tally)

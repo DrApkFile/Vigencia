@@ -25,6 +25,7 @@ class FreeTierLimits:
     input_tokens_per_minute: int = 15_000
     concurrency: int = 4
     timeout_seconds: float = 120.0
+    attempts: int = MAX_ATTEMPTS
 
 
 class MinuteBudget:
@@ -85,7 +86,9 @@ class GeminiBackend:
             "generationConfig": {
                 "temperature": request.decoding.temperature,
                 "maxOutputTokens": request.decoding.max_output_tokens,
-                "thinkingConfig": {"thinkingLevel": "minimal"},
+                "thinkingConfig": {"thinkingBudget": 0}
+                if self.model.startswith("gemini-2.5")
+                else {"thinkingLevel": "minimal"},
             },
         }
 
@@ -94,7 +97,7 @@ class GeminiBackend:
         estimate = int(len(request.prompt) / CHARS_PER_TOKEN_ESTIMATE) + 50
         last_error = ""
         started = time.monotonic()
-        for attempt in range(MAX_ATTEMPTS):
+        for attempt in range(self._limits.attempts):
             self._budget.acquire(estimate)
             try:
                 response = self._client.post(

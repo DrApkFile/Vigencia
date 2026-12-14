@@ -569,8 +569,237 @@ async function start() {
     chips.append(el("button", { type: "button", class: "chip", onclick: () => ask(item.text, null, { aboutOpen: false }) }, item.text));
   }
   showResults(status.results);
+  startDocuments(status.live_model);
   showcase();
   await loadPeople("");
+}
+
+
+// ---------- documents ----------
+
+const DOC_SAMPLES = [
+  {
+    label: "Sample profile",
+    title: "Profile of Maria Okafor",
+    text: "Maria Okafor is a Nigerian economist. She worked at the Central Bank of Nigeria from 1998 to 2006, then "
+      + "joined the World Bank in Washington, where she stayed until 2013. In 2014 she became Minister of Finance of "
+      + "Lagos State, a post she held until 2019. Since 2020 she has chaired the board of Zenith Health. She married "
+      + "Tunde Okafor in 2001.",
+  },
+  {
+    label: "Sample update",
+    title: "Update, March 2023",
+    text: "Update, March 2023: Maria Okafor stepped down as chair of Zenith Health in 2023. She now chairs the board of "
+      + "Dangote Foundation.",
+  },
+  {
+    label: "Sample report that disagrees",
+    title: "Zenith Health annual report 2021",
+    text: "Zenith Health annual report 2021: Ade Bello has chaired the board of Zenith Health since January 2021.",
+  },
+];
+
+const docState = { doc: null, year: null, before: null };
+
+function docYears(f) {
+  if (!f.start && !f.end) return "no date given";
+  if (f.end) return `${f.start ?? "?"} to ${f.end}`;
+  return f.ongoing ? `from ${f.start}` : `from ${f.start}, ended`;
+}
+
+function docFact(f) {
+  return el("li", { class: f.ongoing ? "" : "ended" },
+    el("b", {}, f.subject), ` ${f.relation} `, el("b", {}, f.object),
+    el("span", { class: "when" }, ` ${docYears(f)}`),
+    f.source ? el("span", { class: "source" }, ` · ${f.source}`) : null,
+    f.quote ? el("q", {}, f.quote) : null);
+}
+
+function docSamples() {
+  const box = document.getElementById("doc-samples");
+  const step = docState.doc ? Math.min(docState.doc.sources.length, DOC_SAMPLES.length - 1) : 0;
+  const sample = DOC_SAMPLES[step];
+  box.replaceChildren(el("button", {
+    type: "button", class: "chip",
+    onclick: () => {
+      document.getElementById("doc-title").value = sample.title;
+      document.getElementById("doc-text").value = sample.text;
+    },
+  }, sample.label));
+  document.getElementById("doc-form-label").textContent = docState.doc
+    ? `Add an update or another source to "${docState.doc.title}"` : "A new document";
+  document.getElementById("doc-submit").textContent = docState.doc ? "Add to this document" : "Read with SelfGraph";
+  document.getElementById("doc-new").hidden = !docState.doc;
+}
+
+async function readDocument(event) {
+  event.preventDefault();
+  const status = document.getElementById("doc-status");
+  const button = document.getElementById("doc-submit");
+  const body = { title: document.getElementById("doc-title").value.trim(), text: document.getElementById("doc-text").value };
+  if (!body.title || body.text.trim().length < 40) {
+    status.textContent = "Give a title and at least a couple of sentences.";
+    return;
+  }
+  status.textContent = "SelfGraph is reading it with the model. This usually takes 10 to 60 seconds.";
+  button.disabled = true;
+  try {
+    const path = docState.doc ? `/api/documents/${docState.doc.id}/update` : "/api/documents";
+    const view = await api(path, body);
+    const r = view.read;
+    status.textContent = `Read ${r.relations} facts${r.ended ? `, ${r.ended} with a stated end` : ""}.`
+      + (r.warnings.length ? ` SelfGraph noted: ${r.warnings.length} conflict or warning${r.warnings.length > 1 ? "s" : ""}.` : "");
+    docState.doc = view;
+    docState.year = null;
+    docState.before = null;
+    document.getElementById("doc-title").value = "";
+    document.getElementById("doc-text").value = "";
+    docSamples();
+    showDocument(view);
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function reloadDocument() {
+  const card = document.getElementById("doc-card");
+  const params = new URLSearchParams();
+  if (docState.year) params.set("year", docState.year);
+  if (docState.before) params.set("before", docState.before);
+  card.querySelector(".doc-when")?.classList.add("loading");
+  try {
+    const view = await api(`/api/documents/${docState.doc.id}?${params}`);
+    docState.doc = view;
+    showDocument(view);
+  } catch (error) {
+    card.prepend(el("p", { class: "note" }, error.message));
+  }
+}
+
+function docWhenBlock(view) {
+  const year = el("input", { type: "number", min: "1", max: "9998", value: String(view.year), "aria-label": "Year" });
+  const known = el("select", { "aria-label": "As known when" },
+    el("option", { value: "" }, "as known now"),
+    ...view.sources.slice(1).map((s) => el("option", { value: String(s.n) }, `as known before "${s.title}"`)));
+  known.value = view.known_before ? String(view.known_before) : "";
+  const go = () => {
+    docState.year = Number(year.value) || null;
+    docState.before = known.value ? Number(known.value) : null;
+    reloadDocument();
+  };
+  year.addEventListener("change", go);
+  known.addEventListener("change", go);
+  return el("div", { class: "years doc-when" }, "True in ", year, ", ", known);
+}
+
+function docConflicts(view) {
+  if (!view.conflicts.length) return null;
+  return el("div", { class: "conflict" },
+    el("p", { class: "mono-label" }, `Sources disagree in ${view.year}, flagged by SelfGraph`),
+    ...view.conflicts.map((c) => el("div", {},
+      el("p", {}, `Only one at a time can have "${c.relation}" ${c.where}, but the graph holds ${c.facts.length}:`),
+      el("ul", { class: "doc-facts" }, ...c.facts.map((f) => docFact({ ...f, source: sourceOf(view, f.id) }))))));
+}
+
+function sourceOf(view, id) {
+  return view.facts.find((f) => f.id === id)?.source || "";
+}
+
+function docAskBlock(view) {
+  const question = el("input", { autocomplete: "off", placeholder: "Who chaired Zenith Health in 2021?", "aria-label": "Question about this document" });
+  const year = el("input", { type: "number", min: "1", max: "9998", placeholder: "Year", "aria-label": "Year, optional" });
+  const out = el("div");
+  async function go(event) {
+    event.preventDefault();
+    if (question.value.trim().length < 3) return;
+    out.replaceChildren(el("p", { class: "loading" }, "Asking SelfGraph"));
+    try {
+      const a = await api(`/api/documents/${view.id}/ask`, { question: question.value.trim(), year: Number(year.value) || null });
+      const list = el("ol", { class: "records" }, ...a.records.map((r) => el("li", { value: String(r.n) },
+        el("span", { class: "kind" }, r.kind), " ", recordText(r.text))));
+      out.replaceChildren(
+        el("p", { class: "doc-answer" }, a.answer),
+        el("p", {}, el("b", {}, "Answerable check: "), `${a.answerable.verdict.replaceAll("_", " ")}, ${VERDICTS[a.answerable.verdict] || ""}.`,
+          a.answerable.missing.length ? ` Not found: ${a.answerable.missing.join(", ")}.` : ""),
+        a.citations ? el("p", { class: a.citations.ok ? "right" : "wrong" },
+          a.citations.ok ? "SelfGraph's citation check passed: every record the answer cites exists and backs a sentence."
+            : "SelfGraph's citation check did not pass for this answer.") : null,
+        a.conflicts ? el("p", { class: "wrong" }, "SelfGraph flagged sources that disagree among these records.") : null,
+        a.records.length ? el("p", {}, el("b", {}, "Records SelfGraph retrieved, numbered: ")) : null,
+        a.records.length ? list : null);
+    } catch (error) {
+      out.replaceChildren(el("p", { class: "note" }, error.message));
+    }
+  }
+  const form = el("form", { class: "doc-ask" }, question, year, el("button", { type: "submit", class: "chip" }, "Ask"));
+  form.addEventListener("submit", go);
+  return el("div", { class: "selfgraph" }, el("p", { class: "mono-label sub-title" }, "Ask about this document"),
+    el("p", { class: "hint" }, "The model answers only from the records SelfGraph retrieves, citing them by number. SelfGraph checks first whether the graph can answer at all, then checks the citations."),
+    form, out);
+}
+
+function docPathBlock(view) {
+  const pick = (label) => el("select", { "aria-label": label },
+    ...view.entities.map((e) => el("option", { value: e.id }, e.name)));
+  const from = pick("From");
+  const to = pick("To");
+  if (view.subjects.length) from.value = view.subjects[0].id;
+  if (view.subjects.length > 1) to.value = view.subjects[1].id;
+  const out = el("div");
+  async function go() {
+    out.replaceChildren(el("p", { class: "loading" }, "Asking SelfGraph"));
+    try {
+      const params = new URLSearchParams({ entity: from.value, other: to.value, year: String(view.year) });
+      const c = await api(`/api/documents/${view.id}/connections?${params}`);
+      const p = c.path;
+      out.replaceChildren(
+        p && p.found ? el("p", { class: "path" }, el("span", {}, p.from),
+          ...p.steps.flatMap((s) => [el("i", {}, `→ ${s.relation} →`), el("span", {}, s.to)]))
+          : el("p", { class: "empty" }, `No link between them in ${c.year}.`),
+        el("p", {}, el("b", {}, `Linked to ${from.selectedOptions[0].textContent} in ${c.year}: `), c.linked.length ? c.linked.join(", ") : "nothing"));
+    } catch (error) {
+      out.replaceChildren(el("p", { class: "note" }, error.message));
+    }
+  }
+  return el("div", { class: "selfgraph" }, el("p", { class: "mono-label sub-title" }, "How are they linked? SelfGraph's path search"),
+    el("div", { class: "years" }, from, " to ", to, ` in ${view.year} `, el("button", { type: "button", class: "chip", onclick: go }, "Find the path")),
+    out);
+}
+
+function showDocument(view) {
+  const card = document.getElementById("doc-card");
+  const ended = view.facts.filter((f) => !f.ongoing).length;
+  card.replaceChildren(
+    el("h3", { class: "display" }, view.title),
+    el("p", { class: "hint" }, `Sources: ${view.sources.map((s) => `${s.n}. ${s.title}`).join("; ")}.`,
+      view.models.length ? ` Read by ${view.models.join(" and ")} through SelfGraph's extraction.` : ""),
+    docWhenBlock(view),
+    el("p", { class: "mono-label" }, view.known_before
+      ? `True in ${view.year}, as known before source ${view.known_before} was added (SelfGraph's known_at read)`
+      : `True in ${view.year} (SelfGraph's point-in-time read)`),
+    view.held.length ? el("ul", { class: "doc-facts" }, ...view.held.map((f) => docFact({ ...f, source: sourceOf(view, f.id) })))
+      : el("p", { class: "empty" }, "Nothing on record for that year."),
+    docConflicts(view),
+    el("details", { class: "doc-all" }, el("summary", {}, `Every fact read (${view.facts.length}, ${ended} ended)`),
+      el("ul", { class: "doc-facts" }, ...view.facts.map(docFact))),
+    docAskBlock(view),
+    view.entities.length > 1 ? docPathBlock(view) : null);
+}
+
+function startDocuments(live) {
+  if (!live) {
+    document.getElementById("doc-form").replaceChildren(el("p", { class: "note" }, "Reading documents needs the live model, which is off on this copy of the site."));
+    return;
+  }
+  document.getElementById("doc-form").addEventListener("submit", readDocument);
+  document.getElementById("doc-new").addEventListener("click", () => {
+    docState.doc = null;
+    docSamples();
+    document.getElementById("doc-card").replaceChildren(el("p", { class: "empty" }, "Paste a document to start."));
+  });
+  docSamples();
 }
 
 start();
