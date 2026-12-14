@@ -9,7 +9,12 @@ fact, its dates and the sentence it came from. When nothing on record covers the
 - **Check the numbers:** [`benchmark/`](benchmark/README.md) replays every recorded model reply, with no key and no GPU
 - **What was fixed before the test run:** [`benchmark/PREREGISTRATION.md`](benchmark/PREREGISTRATION.md)
 
-## Why
+This README goes product first: **what Vigencia does with SelfGraph**, **what it can't do yet**, **what we're
+fixing**, and **the benchmark** last.
+
+## 1. The product
+
+### Why
 
 A plain retrieval system finds passages that mention the person and the role, then lets a model pick an
 answer. Biographies mention every team, office and employer a person ever had, so the passage that comes back
@@ -17,7 +22,7 @@ is often about the wrong period, and the model answers with something that was t
 know whether a fact still holds (a compliance check on a politically exposed person, a reference check, a
 newsroom), a confident answer from the wrong year is worse than no answer.
 
-## How it works
+### How it works
 
 1. **Read once.** A model reads each page and lists dated facts (subject, relation, value, start, end), each
    with a quote. Code keeps a fact only if its quote is found in the paragraph it names and its dates parse.
@@ -29,7 +34,7 @@ newsroom), a confident answer from the wrong year is worse than no answer.
    in the window, and a rule fixed on dev picks which one the question means. No model writes the answer, so it
    can only be a stored fact or "not on record", and it comes with its source sentence and SelfGraph's cited path.
 
-## Built on SelfGraph
+### Built on SelfGraph
 
 | SelfGraph feature | What Vigencia does with it |
 |---|---|
@@ -45,21 +50,11 @@ newsroom), a confident answer from the wrong year is worse than no answer.
 | `check_answerable`, `retrieve(numbered=True)`, `check_citations` | **Documents:** ask a question; the model answers only from the numbered records and must cite them, or says "Not on record" |
 | SelfGraph's MCP server (`selfgraph mcp`) | `make mcp` lets an AI assistant query Vigencia's graph read only (below) |
 
-**What SelfGraph can't do yet, and what we added.** SelfGraph 0.3.1 ends a relation only when another one
-supersedes it. Biographies need facts that simply end ("she left the board in 2004") and roles that overlap, so
-`end_relations` retires a relation with no successor through SelfGraph's own retirement code; every later read
-(`as_of`, ranges, neighbours, answerable) then respects the end. It reaches SelfGraph internals, so the version is
-pinned, and it is the change we propose upstream: [hydra-db/selfgraph#1521](https://github.com/hydra-db/selfgraph/issues/1521).
-SelfGraph's extraction has a start time but no end time, so the benchmark pages are read by our own prompt; for
-pasted documents SelfGraph extracts, the schema asks for the end year as a property, and `end_relations` applies it.
-SelfGraph's `diff` lists what was written to the graph in a window rather than what was true then, so the
-"what changed" view uses valid-time reads instead; `diff` is still available to assistants through the MCP server.
-
 Moving the dates into SelfGraph cost nothing measurable: on dev its read gave the same answer as the earlier
 code read on 295 of 301 questions, and on test.hard it scored 34.6 against 34.9 (run `native1`, below). A read
 takes 6 ms at the median and 20 ms at the 90th percentile.
 
-## Documents: bring your own text
+### Documents: bring your own text
 
 The **Documents** section of the site works on text you paste (up to 6,000 characters, 6 a visitor an hour),
 with SelfGraph doing the reading, storing and checking. Three made-up samples show the full loop: a profile, an
@@ -76,7 +71,7 @@ busy. When the host sets `GROQ_API_KEY`, Groq is a last backup if both are busy 
 names the model that did it. Groq is for the live site only: no scored number uses it. Documents are kept until
 the site restarts.
 
-## Ask the graph from an AI assistant (MCP)
+### Ask the graph from an AI assistant (MCP)
 
 `make mcp` starts SelfGraph's own MCP server over the running site's graph, read only and pinned to one
 namespace, so an assistant such as Cursor, or any other MCP client, can call `retrieve`, `check_answerable`,
@@ -97,7 +92,54 @@ Start `make site` first, then add this to the assistant's MCP settings (use your
 `VIGENCIA_MCP_NAMESPACE` picks another graph, such as `doc-<id>` for a pasted document. Checked with the MCP
 Python client: 10 tools listed, no write tools, and `check_answerable` with `as_of` answered from the graph.
 
-## Results
+## 2. What it can't do yet
+
+- **SelfGraph can't end a fact on a date.** SelfGraph 0.3.1 ends a relation only when another one supersedes it.
+  Biographies need facts that simply end ("she left the board in 2004") and roles that overlap, so Vigencia's
+  `end_relations` retires a relation with no successor through SelfGraph's own retirement code; every later read
+  (`as_of`, ranges, neighbours, answerable) then respects the end. It reaches SelfGraph internals, so the version
+  is pinned. SelfGraph's extraction has a start time but no end time either, so the benchmark pages are read by
+  our own prompt, and for pasted documents the schema asks for the end year as a property that `end_relations`
+  applies. SelfGraph's `diff` lists what was written to the graph in a window rather than what was true then, so
+  the "what changed" view uses valid-time reads; `diff` is still open to assistants through the MCP server.
+- **Most misses are "not on record".** Of the 850 test.hard questions that have an answer,
+  Vigencia got 246 right, 210 wrong, and said "not on record" on 394: the reading step didn't pull that fact
+  from the page, or the question's parse didn't match how it was stored. No model writes the answer, so a fact
+  that isn't in the graph can't be answered. The questions are hard for this model
+  either way: handing it the correct page (A5) scored 36.8.
+- **On accuracy it doesn't beat reading the whole page.** On test.hard the whole page scored 37.7 against
+  Vigencia's 34.9, and vector search's 32.2 is within the margin of Vigencia's. Its clear win is on answers that
+  changed over time (below).
+- **Reworded questions and the trust score lag.** On the 313 human rewordings it scored 25.9 against vector
+  search's 31.6, because the fixed templates don't fit them and the model's parse decides what the graph reads.
+  Its trust score (9.1) was below every retrieval baseline, and its wrong-answer rate was higher.
+- **The free model is sometimes busy.** The live site runs on Google's free tier, which often answers "busy".
+  It falls back to Gemini 2.5 Flash-Lite, then to Groq when the host sets a key; each reading names its model.
+- It answers the 41 kinds of relation its question templates cover (teams, offices, employers, schools, awards
+  and more). Anything else is "not on record".
+- The test run covers a seeded sample of 1,314 of the 4,067 test questions, for time; see the preregistration.
+- One model only. Results may differ with another model.
+- Documents: SelfGraph's extraction varies from run to run, so an update may not always record an end year, and a
+  name sometimes comes out as "board of X" rather than X. Every fact shows its source so this can be checked.
+- People and documents added on the site last until the site restarts (HydraDB 0.5.0's local store, `docs/REALITY_SPIKES.md`).
+
+## 3. What we're fixing
+
+- **End dates in SelfGraph itself.** We proposed the missing piece upstream as
+  [hydra-db/selfgraph#1521](https://github.com/hydra-db/selfgraph/issues/1521): `relations.end(id, at=...)`
+  retires the current version on a date with no successor, keeping its history, and frees its `max_count` slot.
+  A pull request is ready, in Python and TypeScript with tests that pass SelfGraph's own checks. SelfGraph's
+  contributing guide asks for a maintainer's approval on the issue first, so it opens once that comes. When it
+  lands, Vigencia drops its internal workaround and the pinned version.
+- **Facts the reading missed: a second, labelled run.** G1+ gives the same model the graph's dated facts for the
+  question's subject and relation, plus the paragraphs those facts came from, so a fact the reading step missed
+  can still be found next to the ones it caught. It was fixed before any of its answers existed and is reported
+  next to the first test run, never in place of it (decision log, 14 Dec 09:30 and 13:00). Its numbers go here
+  once the run is scored; until then, the first test run below is the only test result.
+
+## 4. The benchmark
+
+### Results
 
 TimeQA hard (Chen et al., 2021), official scorer, the same model behind every system (Gemma 4 26B-A4B, Q4_0,
 temperature 0, on Kaggle's free T4s).
@@ -168,7 +210,7 @@ by 8.3 points (95% CI 2.3 to 14.3). Its trust score did not beat the baselines. 
 dates are what make the graph work: shuffling them or ignoring them costs about 15 points. Trust score: +1 for
 a right answer or a correct "not on record", 0 for "not on record" when an answer existed, -1 for a wrong answer.
 
-## Cost and speed per question
+### Cost and speed per question
 
 Test questions, Kaggle's two T4s running four requests at once, so times are indicative. Vigencia reads each page
 once, then answers most questions with no model call at all.
@@ -199,19 +241,6 @@ make site      # the site on http://localhost:7860 (GEMINI_API_KEY enables free-
 make mcp       # SelfGraph's MCP server over the site's graph, read only, for an AI assistant
 make test lint
 ```
-
-## Limits
-
-- It answers the 41 kinds of relation its question templates cover (teams, offices, employers, schools, awards and more).
-  Anything else is "not on record".
-- The test run covers a seeded sample of 1,314 of the 4,067 test questions, for time; see the preregistration.
-- On test it did not beat reading the whole page or vector search, and its trust score was below the retrieval baselines.
-- One model only. Results may differ with another model.
-- Extraction is only as good as the model's reading: a fact the model misses is "not on record", never guessed.
-- The end-date read reaches SelfGraph internals until SelfGraph has an end of its own; the selfgraph version is pinned.
-- Documents: SelfGraph's extraction varies from run to run, so an update may not always record an end year, and a
-  name sometimes comes out as "board of X" rather than X. Every fact shows its source so this can be checked.
-- People and documents added on the site last until the site restarts (HydraDB 0.5.0's local store, `docs/REALITY_SPIKES.md`).
 
 ## A note on history
 
