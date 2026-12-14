@@ -1,0 +1,67 @@
+{
+  "batch": "test1",
+  "set": "test",
+  "questions": 1314,
+  "by_request_kind": {
+    "A0": {
+      "replies": 1314,
+      "input_tokens_mean": 101,
+      "output_tokens_mean": 4,
+      "seconds_median": 3.1,
+      "seconds_p90": 4.0
+    },
+    "A1k10": {
+      "replies": 1314,
+      "input_tokens_mean": 1079,
+      "output_tokens_mean": 4.7,
+      "seconds_median": 4.1,
+      "seconds_p90": 5.2
+    },
+    "A2k10": {
+      "replies": 1314,
+      "input_tokens_mean": 1067,
+      "output_tokens_mean": 4.4,
+      "seconds_median": 4.1,
+      "seconds_p90": 5.1
+    },
+    "A3k10": {
+      "replies": 1314,
+      "input_tokens_mean": 1080,
+      "output_tokens_mean": 4.7,
+      "seconds_median": 4.1,
+      "seconds_p90": 5.8
+    },
+    "A4": {
+      "replies": 1314,
+      "input_tokens_mean": 2556,
+      "output_tokens_mean": 4.9,
+      "seconds_median": 3.6,
+      "seconds_p90": 6.1
+    },
+    "extract_per_page_part": {
+      "replies": 673,
+      "input_tokens_mean": 2094,
+      "output_tokens_mean": 1877.4,
+      "seconds_median": 70.8,
+      "seconds_p90": 140.7
+    },
+    "parse": {
+      "replies": 328,
+      "input_tokens_mean": 808,
+      "output_tokens_mean": 65.1,
+      "seconds_median": 4.7,
+      "seconds_p90": 5.1
+    }
+  },
+  "vigencia_model_parse_questions": 328,
+  "vigencia_template_questions": 986,
+  "vigencia_tokens_per_question": {
+    "input": 202,
+    "output": 16.2
+  },
+  "selfgraph_read_ms": {
+    "median": 6.2,
+    "p90": 20.0
+  },
+  "note": "Kaggle 2xT4, four requests at once: times are indicative. Page reading is paid once per page part."
+}

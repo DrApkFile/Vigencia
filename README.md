@@ -21,12 +21,37 @@ newsroom), a confident answer from the wrong year is worse than no answer.
 
 1. **Read once.** A model reads each page and lists dated facts (subject, relation, value, start, end), each
    with a quote. Code keeps a fact only if its quote is found in the paragraph it names and its dates parse.
-2. **Store in HydraDB.** The facts go into HydraDB through SelfGraph as a graph: person, relation, value, with
-   every spell (start and end) kept on the relation, so a second spell at the same team doesn't overwrite the first.
-3. **Answer by code.** A question is turned into subject, relation and time window, by fixed templates or, for
-   other wordings, by the model. Code reads the subject's facts back from HydraDB and picks the one whose spell
-   covers the window, by a rule fixed on dev. No model writes the answer, so it can only be a stored fact or
-   "not on record", and it always comes with its source sentence.
+2. **Store in HydraDB, with SelfGraph's own valid time.** Each spell (a stretch of time a fact held) becomes a
+   version of a SelfGraph relation that takes effect at its start and is retired at its end. A second spell at
+   the same team is a new version of the same relation, so history is kept, never overwritten.
+3. **Answer with SelfGraph's reads.** A question is turned into subject, relation and time window, by fixed
+   templates or, for other wordings, by the model. SelfGraph's range read returns what was true for that subject
+   in the window, and a rule fixed on dev picks which one the question means. No model writes the answer, so it
+   can only be a stored fact or "not on record", and it comes with its source sentence and SelfGraph's cited path.
+
+## Built on SelfGraph
+
+| SelfGraph feature | What Vigencia does with it |
+|---|---|
+| Valid time: `event_time`, range reads (`valid_from`, `valid_to`), `as_of` | Every answer: what held in the question's window ([`native_store.py`](src/vigencia/native_store.py)) |
+| Relation versions and retirement | Repeated spells (left a club, came back) stay as versions of one relation |
+| `check_answerable` | Says, without a model, which terms of the question the graph held at that time |
+| `retrieve(numbered=True)` and `check_citations` | The numbered records behind an answer, and a check that the answer cites the right one |
+| Point-in-time reads plus a range read | "What changed between two years": started, ended, held throughout, came and went |
+| `neighbors` | The person's connections as they stood in a given year |
+| `insert.text` | Pasted text is recorded as a SelfGraph source, so it can be searched and quoted |
+
+**What SelfGraph can't do yet, and what we added.** SelfGraph 0.3.1 ends a relation only when another one
+supersedes it. Biographies need facts that simply end ("she left the board in 2004") and roles that overlap, so
+`end_relations` retires a relation with no successor through SelfGraph's own retirement code; every later read
+(`as_of`, ranges, neighbours, answerable) then respects the end. It reaches SelfGraph internals, so the version is
+pinned, and it is the change we propose upstream ([`briefing/OSS_CONTRIBUTION.md`](../briefing/OSS_CONTRIBUTION.md)).
+Not used: `diff`, which lists what was written to the graph in a time window rather than what was true then, and
+SelfGraph's LLM extraction, which has a start time but no end time, so pages are read by our own prompt.
+
+Moving the dates into SelfGraph cost nothing measurable: on dev its read gave the same answer as the earlier
+code read on 295 of 301 questions, and on test.hard it scored 34.6 against 34.9 (run `native1`, below). A read
+takes 6 ms at the median and 20 ms at the 90th percentile.
 
 ## Results
 
@@ -47,7 +72,11 @@ pages, scored once from commit `ab91b6c`, tag `test1-scoring-v3`; the test answe
 | Graph, ignoring dates (G0, control) | 12.2 | 16.6 | -56.0 | 68.2% | 16.7% |
 | Graph, shuffled dates (GR, control) | 15.5 | 15.0 | -20.0 | 36.5% | 13.4% |
 
-Trust score, wrong and stale answers are on test.hard. The preregistered pass lines, on test.hard unless noted:
+| Vigencia on SelfGraph's own reads (G1sg, run `native1`) | 34.6 | 25.9 | | | |
+
+The G1sg row is a labelled later run (decision log, 14 Dec 11:15): the same timelines and cached replies, read
+through SelfGraph's valid time, which is how the site answers now. It differs from G1 on 5 of 1,001 test.hard
+questions. Trust score, wrong and stale answers are on test.hard. The preregistered pass lines, on test.hard unless noted:
 
 - **H4, whole page:** it beat Vigencia by 2.8 points (95% CI -0.3 to 5.9) and by 4.3 over all 1,314 questions
   (CI 1.7 to 7.1). Vigencia's stale-answer rate is slightly lower (5.1% against 5.5%), not a clear win.
@@ -60,6 +89,12 @@ Trust score, wrong and stale answers are on test.hard. The preregistered pass li
   (CI 19.9 to 25.7) and with dates shuffled by 19.4 (CI 16.5 to 22.4).
 - **H6, trust:** not met. Its trust score was below every retrieval baseline (keyword search 14.2), and its
   wrong-answer rate was higher.
+
+**Where Vigencia wins: answers that changed over time.** On the 821 test.hard questions whose subject held
+another value for the same relation at another time (the "conflict set", fixed before the run), Vigencia scored
+29.5 against vector search's 24.1. It was right on 133 questions vector search got wrong, and wrong on 89 it got
+right (McNemar p = 0.004). Over all test.hard questions the gap shrinks to 2.7 and is not significant. Reading the
+whole page scored 32.0 on that set.
 
 Handing the model the correct page (A5) scored 36.8 on test.hard; 53 of its 1,314 replies were missing and count as wrong. Vigencia did beat keyword search by 8.5 points (CI 5.3 to 11.7), the fused search by 4.5 (CI 1.4 to 7.6) and
 the model alone by 19.8. Without the 5 pages that sit in both the dev and test pools (1,283 questions left) the
@@ -88,6 +123,27 @@ by 8.3 points (95% CI 2.3 to 14.3). Its trust score did not beat the baselines. 
 dates are what make the graph work: shuffling them or ignoring them costs about 15 points. Trust score: +1 for
 a right answer or a correct "not on record", 0 for "not on record" when an answer existed, -1 for a wrong answer.
 
+## Cost and speed per question
+
+Test questions, Kaggle's two T4s running four requests at once, so times are indicative. Vigencia reads each page
+once, then answers most questions with no model call at all.
+
+| System | Model tokens in per question | Model tokens out | Time per question, median (90th pct) |
+|---|---|---|---|
+| Vigencia, question matched by a template (986 of 1,314) | 0 | 0 | 6 ms SelfGraph read (20 ms) |
+| Vigencia, question parsed by the model (328 of 1,314) | 808 | 65 | 4.7 s (5.1 s) plus the read |
+| Vigencia, averaged over all questions | 202 | 16 | |
+| Vector search, top 10 (A1k10) | 1,079 | 5 | 4.1 s (5.2 s) |
+| Vector and keyword fused (A3k10) | 1,080 | 5 | 4.1 s (5.8 s) |
+| Whole page in the prompt (A4) | 2,556 | 5 | 3.6 s (6.1 s) |
+| Model alone (A0) | 101 | 4 | 3.1 s (4.0 s) |
+
+Reading the pages is a one-off cost: 2,094 tokens in and 1,877 out per page part (549 parts for the 255 test
+pages), about 871 in and 783 out per test question if spread over them, and 71 s per part at the median. That is
+paid once per document, however many questions follow; retrieval pays its tokens on every question. Vector
+search also needs the passages embedded once (bge-base). `make eval` recomputes this table from the cached replies into
+[`benchmark/evidence/test1/test/cost_latency.json`](benchmark/evidence/test1/test/cost_latency.json).
+
 ## Run it yourself
 
 ```
@@ -106,6 +162,7 @@ make test lint
 - On test it did not beat reading the whole page or vector search, and its trust score was below the retrieval baselines.
 - One model only. Results may differ with another model.
 - Extraction is only as good as the model's reading: a fact the model misses is "not on record", never guessed.
+- The end-date read reaches SelfGraph internals until SelfGraph has an end of its own; the selfgraph version is pinned.
 - People added on the site last until the site restarts (HydraDB 0.5.0's local store, `docs/REALITY_SPIKES.md`).
 
 ## A note on history

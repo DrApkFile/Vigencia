@@ -24,6 +24,10 @@ eval:
 	$(PY) benchmark/scripts/run_eval.py --batch dev1 --set dev
 	$(PY) benchmark/scripts/run_eval.py --batch test1 --set test
 	$(PY) benchmark/scripts/run_eval.py --batch test1 --set dev
+	$(PY) benchmark/scripts/native_read.py score --set dev
+	$(PY) benchmark/scripts/native_read.py score --set test
+	test -f benchmark/data/work/batches/test1/requests.jsonl || $(PY) benchmark/scripts/build_batch.py --batch test1
+	$(PY) benchmark/scripts/cost_latency.py --batch test1 --set test
 
 # The site's preloaded timelines and benchmark answers, from cached runs (BATCHES like dev1:dev; RESULTS_ONLY like test1:test shows scores without loading those people)
 snapshot:
