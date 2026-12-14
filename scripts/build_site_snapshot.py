@@ -60,6 +60,12 @@ def results_of(batch: str, set_name: str) -> dict[str, object] | None:
         native_arm = native_arms.get(split) if split else native_summary.get("arm")
         if native_arm:
             arms["G1sg"] = native_arm
+    second = EVIDENCE_DIR / "test2" / set_name / "summary.json"
+    if batch == "test1" and second.exists():  # the second run answers from test1's graph, so it sits next to test1 only
+        second_summary = json.loads(second.read_text(encoding="utf-8"))
+        second_arm = second_summary.get("arm_by_split", {}).get(split) if split else second_summary.get("arm")
+        if second_arm:
+            arms["G1plus"] = second_arm
     for name in ("changed_answers", "cost_latency"):
         path = run_dir / f"{name}.json"
         if path.exists():

@@ -1,0 +1,396 @@
+{
+  "batch": "test2",
+  "source_batch": "test1",
+  "set": "test",
+  "model_id": "gemma-4-26B-A4B-it-Q4_0@llama.cpp-kaggle-2xT4",
+  "questions": 1314,
+  "answered_without_a_call": 141,
+  "arm": {
+    "questions": 1314,
+    "missing_replies": 0,
+    "em": 34.63,
+    "f1": 41.82,
+    "em_answerable": 27.78,
+    "em_unanswerable": 73.23,
+    "trust_score": 8.98,
+    "wrong_answer_rate": 25.45,
+    "abstention_precision": 21.74,
+    "abstention_recall": 73.23,
+    "conflict_set": 1076,
+    "stale_answer_rate": 4.28
+  },
+  "arm_by_split": {
+    "test.hard": {
+      "questions": 1001,
+      "missing_replies": 0,
+      "em": 36.96,
+      "f1": 45.17,
+      "em_answerable": 31.29,
+      "em_unanswerable": 68.87,
+      "trust_score": 7.89,
+      "wrong_answer_rate": 28.71,
+      "abstention_precision": 23.42,
+      "abstention_recall": 68.87,
+      "conflict_set": 821,
+      "stale_answer_rate": 4.63
+    },
+    "human_test.hard": {
+      "questions": 313,
+      "missing_replies": 0,
+      "em": 27.16,
+      "f1": 31.07,
+      "em_answerable": 16.54,
+      "em_unanswerable": 87.23,
+      "trust_score": 12.46,
+      "wrong_answer_rate": 15.04,
+      "abstention_precision": 18.39,
+      "abstention_recall": 87.23,
+      "conflict_set": 255,
+      "stale_answer_rate": 3.14
+    }
+  },
+  "paired_vs_source_arms": {
+    "G1plus_vs_G1": {
+      "questions": 1314,
+      "em_difference": 1.9,
+      "ci_low": 0.0,
+      "ci_high": 3.81,
+      "only_first_right": 94,
+      "only_second_right": 69,
+      "mcnemar_p": 0.059798913627112295,
+      "trust": {
+        "questions": 1314,
+        "difference": -1.83,
+        "ci_low": -5.1,
+        "ci_high": 1.45
+      }
+    },
+    "G1plus_vs_A1k10": {
+      "questions": 1314,
+      "em_difference": 2.59,
+      "ci_low": 0.0,
+      "ci_high": 5.1,
+      "only_first_right": 165,
+      "only_second_right": 131,
+      "mcnemar_p": 0.054916353917601274,
+      "trust": {
+        "questions": 1314,
+        "difference": -4.57,
+        "ci_low": -8.68,
+        "ci_high": -0.38
+      }
+    },
+    "G1plus_vs_A3k10": {
+      "questions": 1314,
+      "em_difference": 4.19,
+      "ci_low": 1.6,
+      "ci_high": 6.93,
+      "only_first_right": 185,
+      "only_second_right": 130,
+      "mcnemar_p": 0.0022939677414715253,
+      "trust": {
+        "questions": 1314,
+        "difference": -3.73,
+        "ci_low": -7.99,
+        "ci_high": 0.61
+      }
+    },
+    "G1plus_vs_A2k10": {
+      "questions": 1314,
+      "em_difference": 8.3,
+      "ci_low": 5.63,
+      "ci_high": 10.96,
+      "only_first_right": 218,
+      "only_second_right": 109,
+      "mcnemar_p": 1.666356601345453e-09,
+      "trust": {
+        "questions": 1314,
+        "difference": -5.71,
+        "ci_low": -9.89,
+        "ci_high": -1.6
+      }
+    },
+    "G1plus_vs_A4": {
+      "questions": 1314,
+      "em_difference": -2.44,
+      "ci_low": -4.95,
+      "ci_high": 0.0,
+      "only_first_right": 126,
+      "only_second_right": 158,
+      "mcnemar_p": 0.06565060092190661,
+      "trust": {
+        "questions": 1314,
+        "difference": -3.2,
+        "ci_low": -7.38,
+        "ci_high": 0.91
+      }
+    },
+    "G1plus_vs_A0": {
+      "questions": 1314,
+      "em_difference": 19.56,
+      "ci_low": 16.97,
+      "ci_high": 22.22,
+      "only_first_right": 310,
+      "only_second_right": 53,
+      "mcnemar_p": 2.6156958071619575e-45,
+      "trust": {
+        "questions": 1314,
+        "difference": -6.09,
+        "ci_low": -10.27,
+        "ci_high": -1.9
+      }
+    }
+  },
+  "paired_vs_source_arms_by_split": {
+    "test.hard": {
+      "G1plus_vs_G1": {
+        "questions": 1001,
+        "em_difference": 2.1,
+        "ci_low": -0.3,
+        "ci_high": 4.4,
+        "only_first_right": 81,
+        "only_second_right": 60,
+        "mcnemar_p": 0.09176922936810465,
+        "trust": {
+          "questions": 1001,
+          "difference": -1.2,
+          "ci_low": -5.29,
+          "ci_high": 2.8
+        }
+      },
+      "G1plus_vs_A1k10": {
+        "questions": 1001,
+        "em_difference": 4.8,
+        "ci_low": 1.7,
+        "ci_high": 7.89,
+        "only_first_right": 145,
+        "only_second_right": 97,
+        "mcnemar_p": 0.002446784843277204,
+        "trust": {
+          "questions": 1001,
+          "difference": -5.49,
+          "ci_low": -10.39,
+          "ci_high": -0.6
+        }
+      },
+      "G1plus_vs_A3k10": {
+        "questions": 1001,
+        "em_difference": 6.59,
+        "ci_low": 3.5,
+        "ci_high": 9.69,
+        "only_first_right": 161,
+        "only_second_right": 95,
+        "mcnemar_p": 4.436319680863531e-05,
+        "trust": {
+          "questions": 1001,
+          "difference": -3.7,
+          "ci_low": -8.89,
+          "ci_high": 1.5
+        }
+      },
+      "G1plus_vs_A2k10": {
+        "questions": 1001,
+        "em_difference": 10.59,
+        "ci_low": 7.39,
+        "ci_high": 13.79,
+        "only_first_right": 188,
+        "only_second_right": 82,
+        "mcnemar_p": 9.587932232067644e-11,
+        "trust": {
+          "questions": 1001,
+          "difference": -6.29,
+          "ci_low": -11.39,
+          "ci_high": -1.3
+        }
+      },
+      "G1plus_vs_A4": {
+        "questions": 1001,
+        "em_difference": -0.7,
+        "ci_low": -3.7,
+        "ci_high": 2.1,
+        "only_first_right": 105,
+        "only_second_right": 112,
+        "mcnemar_p": 0.6838794420264703,
+        "trust": {
+          "questions": 1001,
+          "difference": -4.0,
+          "ci_low": -8.89,
+          "ci_high": 0.8
+        }
+      },
+      "G1plus_vs_A0": {
+        "questions": 1001,
+        "em_difference": 21.88,
+        "ci_low": 18.68,
+        "ci_high": 24.98,
+        "only_first_right": 266,
+        "only_second_right": 47,
+        "mcnemar_p": 2.8834212245884065e-38,
+        "trust": {
+          "questions": 1001,
+          "difference": -7.19,
+          "ci_low": -12.39,
+          "ci_high": -2.2
+        }
+      }
+    },
+    "human_test.hard": {
+      "G1plus_vs_G1": {
+        "questions": 313,
+        "em_difference": 1.28,
+        "ci_low": -1.6,
+        "ci_high": 4.15,
+        "only_first_right": 13,
+        "only_second_right": 9,
+        "mcnemar_p": 0.5234670639038086,
+        "trust": {
+          "questions": 313,
+          "difference": -3.83,
+          "ci_low": -8.95,
+          "ci_high": 0.96
+        }
+      },
+      "G1plus_vs_A1k10": {
+        "questions": 313,
+        "em_difference": -4.47,
+        "ci_low": -8.95,
+        "ci_high": 0.32,
+        "only_first_right": 20,
+        "only_second_right": 34,
+        "mcnemar_p": 0.07590472948910143,
+        "trust": {
+          "questions": 313,
+          "difference": -1.6,
+          "ci_low": -8.95,
+          "ci_high": 5.75
+        }
+      },
+      "G1plus_vs_A3k10": {
+        "questions": 313,
+        "em_difference": -3.51,
+        "ci_low": -8.31,
+        "ci_high": 1.28,
+        "only_first_right": 24,
+        "only_second_right": 35,
+        "mcnemar_p": 0.19252645776146274,
+        "trust": {
+          "questions": 313,
+          "difference": -3.83,
+          "ci_low": -11.18,
+          "ci_high": 3.83
+        }
+      },
+      "G1plus_vs_A2k10": {
+        "questions": 313,
+        "em_difference": 0.96,
+        "ci_low": -3.51,
+        "ci_high": 5.75,
+        "only_first_right": 30,
+        "only_second_right": 27,
+        "mcnemar_p": 0.7913664277791806,
+        "trust": {
+          "questions": 313,
+          "difference": -3.83,
+          "ci_low": -10.54,
+          "ci_high": 3.19
+        }
+      },
+      "G1plus_vs_A4": {
+        "questions": 313,
+        "em_difference": -7.99,
+        "ci_low": -12.78,
+        "ci_high": -2.88,
+        "only_first_right": 21,
+        "only_second_right": 46,
+        "mcnemar_p": 0.003065317669608741,
+        "trust": {
+          "questions": 313,
+          "difference": -0.64,
+          "ci_low": -8.63,
+          "ci_high": 7.35
+        }
+      },
+      "G1plus_vs_A0": {
+        "questions": 313,
+        "em_difference": 12.14,
+        "ci_low": 7.99,
+        "ci_high": 16.29,
+        "only_first_right": 44,
+        "only_second_right": 6,
+        "mcnemar_p": 3.243740565039843e-08,
+        "trust": {
+          "questions": 313,
+          "difference": -2.56,
+          "ci_low": -9.27,
+          "ci_high": 3.83
+        }
+      }
+    }
+  },
+  "changed_answers_test_hard": {
+    "questions": 821,
+    "em": 31.9,
+    "arms": {
+      "G1": {
+        "em": 29.5,
+        "questions": 821,
+        "em_difference": 2.44,
+        "ci_low": -0.24,
+        "ci_high": 4.99,
+        "only_first_right": 71,
+        "only_second_right": 51,
+        "mcnemar_p": 0.08498064582685333
+      },
+      "A1k10": {
+        "em": 24.1,
+        "questions": 821,
+        "em_difference": 7.8,
+        "ci_low": 4.38,
+        "ci_high": 11.21,
+        "only_first_right": 138,
+        "only_second_right": 74,
+        "mcnemar_p": 1.3125289684122305e-05
+      },
+      "A3k10": {
+        "em": 21.3,
+        "questions": 821,
+        "em_difference": 10.6,
+        "ci_low": 7.06,
+        "ci_high": 14.13,
+        "only_first_right": 155,
+        "only_second_right": 68,
+        "mcnemar_p": 5.4688987774230275e-09
+      },
+      "A2k10": {
+        "em": 16.1,
+        "questions": 821,
+        "em_difference": 15.83,
+        "ci_low": 12.42,
+        "ci_high": 19.37,
+        "only_first_right": 179,
+        "only_second_right": 49,
+        "mcnemar_p": 1.3774851080316026e-18
+      },
+      "A4": {
+        "em": 32.0,
+        "questions": 821,
+        "em_difference": -0.12,
+        "ci_low": -3.41,
+        "ci_high": 3.05,
+        "only_first_right": 92,
+        "only_second_right": 93,
+        "mcnemar_p": 1.0
+      },
+      "A0": {
+        "em": 0.0,
+        "questions": 821,
+        "em_difference": 31.91,
+        "ci_low": 28.75,
+        "ci_high": 35.08,
+        "only_first_right": 262,
+        "only_second_right": 0,
+        "mcnemar_p": 2.698802673467014e-79
+      }
+    }
+  }
+}

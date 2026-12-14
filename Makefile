@@ -26,6 +26,8 @@ eval:
 	$(PY) benchmark/scripts/run_eval.py --batch test1 --set dev
 	$(PY) benchmark/scripts/native_read.py score --set dev
 	$(PY) benchmark/scripts/native_read.py score --set test
+	$(PY) benchmark/scripts/g1plus.py score --set dev
+	$(PY) benchmark/scripts/g1plus.py score --set test
 	test -f benchmark/data/work/batches/test1/requests.jsonl || $(PY) benchmark/scripts/build_batch.py --batch test1
 	$(PY) benchmark/scripts/cost_latency.py --batch test1 --set test
 	$(PY) benchmark/scripts/changed_answers.py --batch test1 --set test --split test.hard

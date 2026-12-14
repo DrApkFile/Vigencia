@@ -123,6 +123,24 @@ def build(api: bool) -> None:
     print(f"{written} G1+ requests, about {tokens:,} prompt tokens, in {out}")
 
 
+def changed_answers(
+    rows: list[ScoredAnswer], others: dict[str, dict[tuple[str, str], dict[str, Any]]]
+) -> dict[str, object]:
+    """G1+ against each first-run arm on the test.hard questions whose answer changed over time (the conflict set)."""
+    mine = [r for r in rows if r.split == "test.hard" and r.in_conflict_set]
+    if not mine:
+        return {}
+    em = round(100 * sum(r.exact for r in mine) / len(mine), 1)
+    arms: dict[str, object] = {}
+    for arm, by_key in others.items():
+        theirs = [by_key[(r.split, r.question_id)] for r in mine]
+        arms[arm] = {
+            "em": round(100 * sum(int(t["exact"]) for t in theirs) / len(theirs), 1),
+            **asdict(compare_paired([r.exact for r in mine], [t["exact"] for t in theirs])),
+        }
+    return {"questions": len(mine), "em": em, "arms": arms}
+
+
 def score(set_name: str, api: bool) -> None:
     manifest, question_set, cache = load_set(set_name)
     model_id = str(manifest["model_id"])
@@ -177,6 +195,7 @@ def score(set_name: str, api: bool) -> None:
         "arm_by_split": by_split,
         "paired_vs_source_arms": paired(lambda _: True),
         "paired_vs_source_arms_by_split": {s: paired(lambda r, s=s: r.split == s) for s in question_set.splits},
+        "changed_answers_test_hard": changed_answers(rows, others),
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary["arm"]), json.dumps({s: v["em"] for s, v in by_split.items()}))

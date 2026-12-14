@@ -42,7 +42,8 @@ vendored unchanged in `vendor/timeqa`.
 ## Rerun the model (hours, a free Kaggle account)
 
 1. `uv run python benchmark/scripts/build_batch.py ...` writes the requests for a batch (see `--help`; the
-   exact batches run so far are `dev1` and `test1`).
+   exact batches run so far are `dev1` and `test1`; the labelled second run `test2` is built and scored by
+   `scripts/g1plus.py`).
 2. Upload the batch folder and `kaggle/vigencia_batch.ipynb` to Kaggle, choose GPU T4 x2 with internet on,
    and run it. It builds llama.cpp, downloads the model, and answers every request at temperature 0.
 3. `make import ZIP=<outputs zip> BATCH=<name>` adds the replies to the cache, then `make eval`.

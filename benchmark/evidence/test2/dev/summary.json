@@ -1,0 +1,225 @@
+{
+  "batch": "test2",
+  "source_batch": "test1",
+  "set": "dev",
+  "model_id": "gemma-4-26B-A4B-it-Q4_0@llama.cpp-kaggle-2xT4",
+  "questions": 301,
+  "answered_without_a_call": 7,
+  "arm": {
+    "questions": 301,
+    "missing_replies": 0,
+    "em": 30.23,
+    "f1": 37.33,
+    "em_answerable": 23.53,
+    "em_unanswerable": 67.39,
+    "trust_score": 2.99,
+    "wrong_answer_rate": 26.27,
+    "abstention_precision": 19.5,
+    "abstention_recall": 67.39,
+    "conflict_set": 244,
+    "stale_answer_rate": 7.38
+  },
+  "arm_by_split": {
+    "dev.hard": {
+      "questions": 301,
+      "missing_replies": 0,
+      "em": 30.23,
+      "f1": 37.33,
+      "em_answerable": 23.53,
+      "em_unanswerable": 67.39,
+      "trust_score": 2.99,
+      "wrong_answer_rate": 26.27,
+      "abstention_precision": 19.5,
+      "abstention_recall": 67.39,
+      "conflict_set": 244,
+      "stale_answer_rate": 7.38
+    }
+  },
+  "paired_vs_source_arms": {
+    "G1plus_vs_G1": {
+      "questions": 301,
+      "em_difference": -1.0,
+      "ci_low": -5.32,
+      "ci_high": 3.32,
+      "only_first_right": 21,
+      "only_second_right": 24,
+      "mcnemar_p": 0.765991824244793,
+      "trust": {
+        "questions": 301,
+        "difference": -4.98,
+        "ci_low": -12.29,
+        "ci_high": 2.33
+      }
+    },
+    "G1plus_vs_A1k10": {
+      "questions": 301,
+      "em_difference": -2.33,
+      "ci_low": -7.64,
+      "ci_high": 2.99,
+      "only_first_right": 30,
+      "only_second_right": 37,
+      "mcnemar_p": 0.4638176178968696,
+      "trust": {
+        "questions": 301,
+        "difference": -6.98,
+        "ci_low": -15.95,
+        "ci_high": 1.99
+      }
+    },
+    "G1plus_vs_A3k10": {
+      "questions": 301,
+      "em_difference": 1.66,
+      "ci_low": -3.65,
+      "ci_high": 6.98,
+      "only_first_right": 35,
+      "only_second_right": 30,
+      "mcnemar_p": 0.620144765081303,
+      "trust": {
+        "questions": 301,
+        "difference": -4.98,
+        "ci_low": -14.29,
+        "ci_high": 4.32
+      }
+    },
+    "G1plus_vs_A2k10": {
+      "questions": 301,
+      "em_difference": 5.98,
+      "ci_low": 0.66,
+      "ci_high": 11.3,
+      "only_first_right": 42,
+      "only_second_right": 24,
+      "mcnemar_p": 0.03558272445223169,
+      "trust": {
+        "questions": 301,
+        "difference": -6.98,
+        "ci_low": -15.61,
+        "ci_high": 1.66
+      }
+    },
+    "G1plus_vs_A4": {
+      "questions": 301,
+      "em_difference": -8.97,
+      "ci_low": -13.95,
+      "ci_high": -3.99,
+      "only_first_right": 16,
+      "only_second_right": 43,
+      "mcnemar_p": 0.0005843646280443461,
+      "trust": {
+        "questions": 301,
+        "difference": -7.97,
+        "ci_low": -16.28,
+        "ci_high": 0.0
+      }
+    },
+    "G1plus_vs_A0": {
+      "questions": 301,
+      "em_difference": 14.95,
+      "ci_low": 9.63,
+      "ci_high": 20.27,
+      "only_first_right": 60,
+      "only_second_right": 15,
+      "mcnemar_p": 1.5877990745379465e-07,
+      "trust": {
+        "questions": 301,
+        "difference": -11.96,
+        "ci_low": -20.6,
+        "ci_high": -2.99
+      }
+    }
+  },
+  "paired_vs_source_arms_by_split": {
+    "dev.hard": {
+      "G1plus_vs_G1": {
+        "questions": 301,
+        "em_difference": -1.0,
+        "ci_low": -5.32,
+        "ci_high": 3.32,
+        "only_first_right": 21,
+        "only_second_right": 24,
+        "mcnemar_p": 0.765991824244793,
+        "trust": {
+          "questions": 301,
+          "difference": -4.98,
+          "ci_low": -12.29,
+          "ci_high": 2.33
+        }
+      },
+      "G1plus_vs_A1k10": {
+        "questions": 301,
+        "em_difference": -2.33,
+        "ci_low": -7.64,
+        "ci_high": 2.99,
+        "only_first_right": 30,
+        "only_second_right": 37,
+        "mcnemar_p": 0.4638176178968696,
+        "trust": {
+          "questions": 301,
+          "difference": -6.98,
+          "ci_low": -15.95,
+          "ci_high": 1.99
+        }
+      },
+      "G1plus_vs_A3k10": {
+        "questions": 301,
+        "em_difference": 1.66,
+        "ci_low": -3.65,
+        "ci_high": 6.98,
+        "only_first_right": 35,
+        "only_second_right": 30,
+        "mcnemar_p": 0.620144765081303,
+        "trust": {
+          "questions": 301,
+          "difference": -4.98,
+          "ci_low": -14.29,
+          "ci_high": 4.32
+        }
+      },
+      "G1plus_vs_A2k10": {
+        "questions": 301,
+        "em_difference": 5.98,
+        "ci_low": 0.66,
+        "ci_high": 11.3,
+        "only_first_right": 42,
+        "only_second_right": 24,
+        "mcnemar_p": 0.03558272445223169,
+        "trust": {
+          "questions": 301,
+          "difference": -6.98,
+          "ci_low": -15.61,
+          "ci_high": 1.66
+        }
+      },
+      "G1plus_vs_A4": {
+        "questions": 301,
+        "em_difference": -8.97,
+        "ci_low": -13.95,
+        "ci_high": -3.99,
+        "only_first_right": 16,
+        "only_second_right": 43,
+        "mcnemar_p": 0.0005843646280443461,
+        "trust": {
+          "questions": 301,
+          "difference": -7.97,
+          "ci_low": -16.28,
+          "ci_high": 0.0
+        }
+      },
+      "G1plus_vs_A0": {
+        "questions": 301,
+        "em_difference": 14.95,
+        "ci_low": 9.63,
+        "ci_high": 20.27,
+        "only_first_right": 60,
+        "only_second_right": 15,
+        "mcnemar_p": 1.5877990745379465e-07,
+        "trust": {
+          "questions": 301,
+          "difference": -11.96,
+          "ci_low": -20.6,
+          "ci_high": -2.99
+        }
+      }
+    }
+  },
+  "changed_answers_test_hard": {}
+}

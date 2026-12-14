@@ -109,7 +109,8 @@ Python client: 10 tools listed, no write tools, and `check_answerable` with `as_
   either way: handing it the correct page (A5) scored 36.8.
 - **On accuracy it doesn't beat reading the whole page.** On test.hard the whole page scored 37.7 against
   Vigencia's 34.9, and vector search's 32.2 is within the margin of Vigencia's. Its clear win is on answers that
-  changed over time (below).
+  changed over time (below). The labelled second run closes most of the gap (37.0), but at the cost of more
+  wrong answers.
 - **Reworded questions and the trust score lag.** On the 313 human rewordings it scored 25.9 against vector
   search's 31.6, because the fixed templates don't fit them and the model's parse decides what the graph reads.
   Its trust score (9.1) was below every retrieval baseline, and its wrong-answer rate was higher.
@@ -134,8 +135,10 @@ Python client: 10 tools listed, no write tools, and `check_answerable` with `as_
 - **Facts the reading missed: a second, labelled run.** G1+ gives the same model the graph's dated facts for the
   question's subject and relation, plus the paragraphs those facts came from, so a fact the reading step missed
   can still be found next to the ones it caught. It was fixed before any of its answers existed and is reported
-  next to the first test run, never in place of it (decision log, 14 Dec 09:30 and 13:00). Its numbers go here
-  once the run is scored; until then, the first test run below is the only test result.
+  next to the first test run, never in place of it (decision log, 14 Dec 09:30 and 13:00). **Result:** 37.0 on
+  test.hard, ahead of vector search by 4.8 points (95% CI 1.7 to 7.9, McNemar p = 0.002) and level with reading
+  the whole page (37.7). It did not help on dev (30.2 against G1's 31.2 on the same slice), and it gives more
+  wrong answers than G1. Details under Results, run `test2`.
 
 ## 4. The benchmark
 
@@ -159,6 +162,28 @@ pages, scored once from commit `ab91b6c`, tag `test1-scoring-v3`; the test answe
 | Graph, shuffled dates (GR, control) | 15.5 | 15.0 | -20.0 | 36.5% | 13.4% |
 
 | Vigencia on SelfGraph's own reads (G1sg, run `native1`) | 34.6 | 25.9 | | | |
+| Vigencia plus source paragraphs (G1+, second run `test2`) | 37.0 | 27.2 | 7.9 | 28.7% | 4.6% |
+
+**Second run, G1+ (run `test2`, a labelled later run, decision log 14 Dec 09:30 and 13:00).** Named before the
+first test run as the fallback if H1 failed, and fixed before any of its answers existed: the same model, prompt
+and settings answer from the graph's dated facts for the question's subject and relation plus the paragraphs
+those facts came from. Questions whose subject the graph doesn't hold stay "not on record" with no model call
+(141 of 1,314). Two copies raced, Kaggle and the Gemini API; Kaggle finished every request first (14 Dec 13:56
+UTC), so it is the one scored, and the API copy was stopped at 242 of 1,173 and never read. On test.hard:
+
+- **Vector search:** G1+ is 4.8 points ahead (95% CI 1.7 to 7.9; right on 145 it missed, wrong on 97 it got,
+  McNemar p = 0.002). That is just under the 5-point line written for H1, with the CI above 0.
+- **Whole page:** level, 0.7 points behind (CI -3.7 to 2.1).
+- **First run (G1):** 2.1 points ahead (CI -0.3 to 4.4), not significant.
+- **Answers that changed over time (821):** 31.9 against vector search's 24.1 (138 against 74, p < 0.001), and
+  level with the whole page's 32.0.
+- **What it costs:** more wrong answers (28.7% against G1's 24.7% and vector search's 18.4%) and a trust score of
+  7.9, below vector search's 13.4 (CI of the gap -10.4 to -0.6). On the 313 rewordings it scored 27.2, behind
+  vector search by 4.5 (CI -9.0 to 0.3).
+- **Dev did not predict it:** on the same dev slice it scored 30.2 against G1's 31.2.
+
+Files: [`benchmark/evidence/test2/`](benchmark/evidence/test2/), with the changed-answer comparison in
+`summary.json`.
 
 The G1sg row is a labelled later run (decision log, 14 Dec 11:15): the same timelines and cached replies, read
 through SelfGraph's valid time, which is how the site answers now. It differs from G1 on 5 of 1,001 test.hard
@@ -220,6 +245,7 @@ once, then answers most questions with no model call at all.
 | Vigencia, question matched by a template (986 of 1,314) | 0 | 0 | 6 ms SelfGraph read (20 ms) |
 | Vigencia, question parsed by the model (328 of 1,314) | 808 | 65 | 4.7 s (5.1 s) plus the read |
 | Vigencia, averaged over all questions | 202 | 16 | |
+| Vigencia plus source paragraphs (G1+, run `test2`), averaged | 832 | 21 | 2.9 s (4.7 s) per answer call |
 | Vector search, top 10 (A1k10) | 1,079 | 5 | 4.1 s (5.2 s) |
 | Vector and keyword fused (A3k10) | 1,080 | 5 | 4.1 s (5.8 s) |
 | Whole page in the prompt (A4) | 2,556 | 5 | 3.6 s (6.1 s) |

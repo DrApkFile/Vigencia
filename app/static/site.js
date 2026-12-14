@@ -4,6 +4,7 @@
 const ARM_NAMES = {
   G1: "Vigencia (dated graph in HydraDB)",
   G1sg: "Vigencia, read through SelfGraph's valid time",
+  G1plus: "Vigencia plus source paragraphs (second run)",
   A4: "Whole Wikipedia page in the prompt",
   A3k10: "Hybrid search, top 10 passages",
   A1k10: "Vector search, top 10 passages",
@@ -517,7 +518,8 @@ function showResults(results) {
   }
   const scope = results[pair].split ? `${results[pair].split}, ${results[pair].questions}` : `${results[pair].questions}`;
   document.getElementById("results-note").textContent = pair.endsWith(":test")
-    ? `TimeQA ${scope} test questions scored once${devPair ? `, and ${results[devPair].questions} development questions` : ""}, the same model behind every system. Vigencia beats vector search where the answer changed over time and costs a fifth of the tokens; reading the whole page still scores higher overall.`
+    ? `TimeQA ${scope} test questions scored once${devPair ? `, and ${results[devPair].questions} development questions` : ""}, the same model behind every system. Vigencia beats vector search where the answer changed over time and costs a fifth of the tokens; reading the whole page still scores higher overall.` +
+      (arms.G1plus && arms.A1k10 && arms.A4 ? ` A labelled second run that also gives the model the source paragraphs scored ${arms.G1plus.em.toFixed(1)}%, ahead of vector search's ${arms.A1k10.em.toFixed(1)}% and level with the whole page's ${arms.A4.em.toFixed(1)}%.` : "")
     : `TimeQA hard, ${results[pair].questions} development questions, the same model behind every system. Test results are still being scored.`;
   document.getElementById("results").hidden = false;
 }
