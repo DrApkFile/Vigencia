@@ -651,8 +651,8 @@ async function readDocument(event) {
     const path = docState.doc ? `/api/documents/${docState.doc.id}/update` : "/api/documents";
     const view = await api(path, body);
     const r = view.read;
-    status.textContent = `Read ${r.relations} facts${r.ended ? `, ${r.ended} with a stated end` : ""}.`
-      + (r.warnings.length ? ` SelfGraph noted: ${r.warnings.length} conflict or warning${r.warnings.length > 1 ? "s" : ""}.` : "");
+    status.textContent = `Read ${r.relations} fact${r.relations === 1 ? "" : "s"}${r.ended ? `, ${r.ended} with a stated end` : ""}.`
+      + (r.warnings.length ? ` SelfGraph flagged ${r.warnings.length === 1 ? "a possible conflict" : `${r.warnings.length} possible conflicts`}.` : "");
     docState.doc = view;
     docState.year = null;
     docState.before = null;
@@ -704,11 +704,7 @@ function docConflicts(view) {
     el("p", { class: "mono-label" }, `Sources disagree in ${view.year}, flagged by SelfGraph`),
     ...view.conflicts.map((c) => el("div", {},
       el("p", {}, `Only one at a time can have "${c.relation}" ${c.where}, but the graph holds ${c.facts.length}:`),
-      el("ul", { class: "doc-facts" }, ...c.facts.map((f) => docFact({ ...f, source: sourceOf(view, f.id) }))))));
-}
-
-function sourceOf(view, id) {
-  return view.facts.find((f) => f.id === id)?.source || "";
+      el("ul", { class: "doc-facts" }, ...c.facts.map((f) => docFact(f))))));
 }
 
 function docAskBlock(view) {
@@ -783,7 +779,7 @@ function showDocument(view) {
     el("p", { class: "mono-label" }, view.known_before
       ? `True in ${view.year}, as known before source ${view.known_before} was added (SelfGraph's known_at read)`
       : `True in ${view.year} (SelfGraph's point-in-time read)`),
-    view.held.length ? el("ul", { class: "doc-facts" }, ...view.held.map((f) => docFact({ ...f, source: sourceOf(view, f.id) })))
+    view.held.length ? el("ul", { class: "doc-facts" }, ...view.held.map((f) => docFact(f)))
       : el("p", { class: "empty" }, "Nothing on record for that year."),
     docConflicts(view),
     el("details", { class: "doc-all" }, el("summary", {}, `Every fact read (${view.facts.length}, ${ended} ended)`),

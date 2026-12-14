@@ -283,12 +283,21 @@ def fact_line(relation: Relation, names: dict[str, str]) -> dict[str, object]:
     }
 
 
-async def evidence_quote(graph: SelfGraph, relation_id: str) -> tuple[str, str]:
-    page = await graph.relations.evidence(relation_id, limit=1)
-    if not page.items:
-        return "", ""
-    item = page.items[0]
-    return item.quote or "", item.source_id
+async def evidence_of(graph: SelfGraph, relation_id: str) -> tuple[str, set[str]]:
+    """The relation's first quote, and every source that backs it."""
+    page = await graph.relations.evidence(relation_id, limit=20)
+    quote = next((item.quote for item in page.items if item.quote), "")
+    return quote, {item.source_id for item in page.items}
+
+
+def newest_source(document: Document, source_ids: set[str], known_at: datetime | None) -> str:
+    """The title of the latest source behind a fact, among those pasted before known_at when it is given."""
+    titles = [
+        source.title
+        for source in document.sources
+        if source.source_id in source_ids and (known_at is None or source.added_at < known_at)
+    ]
+    return titles[-1] if titles else ""
 
 
 def known_cut(document: Document, before_source: int | None) -> datetime | None:
@@ -305,10 +314,11 @@ async def document_view(document: Document, year: int | None, before_source: int
         names = await names_of(graph)
         everything = (await graph.relations.list(include_invalidated=True, limit=500)).items
         facts: list[dict[str, object]] = []
+        backing: dict[str, set[str]] = {}
         for relation in everything:
             line = fact_line(relation, names)
-            line["quote"], source_id = await evidence_quote(graph, relation.id)
-            line["source"] = next((s.title for s in document.sources if s.source_id == source_id), "")
+            line["quote"], backing[relation.id] = await evidence_of(graph, relation.id)
+            line["source"] = newest_source(document, backing[relation.id], None)
             facts.append(line)
         facts.sort(key=lambda line: (str(line["subject"]), cast(int, line["start"] or 0), str(line["relation"])))
         years = sorted({y for line in facts for y in (line["start"], line["end"]) if isinstance(y, int)})
@@ -321,16 +331,31 @@ async def document_view(document: Document, year: int | None, before_source: int
             retrieved = await graph.retrieve(
                 entity_ids=entity_ids[:60], depth=1, as_of=at, known_at=known_at, max_nodes=200, budget_tokens=1500
             )
+            by_id = {relation.id: relation for relation in everything}
+            # As known now, a fact shows its newest version (with any end learned later); before a paste, the
+            # version SelfGraph returned for that moment, credited to a source that existed then.
             held = sorted(
-                (fact_line(relation, names) for relation in retrieved.subgraph.relations),
+                (
+                    {
+                        **fact_line(relation if known_at is not None else by_id.get(relation.id, relation), names),
+                        "source": newest_source(document, backing.get(relation.id, set()), known_at),
+                    }
+                    for relation in retrieved.subgraph.relations
+                ),
                 key=lambda line: (str(line["subject"]), str(line["relation"])),
             )
-            by_id = {relation.id: relation for relation in everything}
             conflicts = [
                 {
                     "where": names.get(conflict.endpoint, conflict.endpoint),
                     "relation": conflict.type.lower().replace("_", " "),
-                    "facts": [fact_line(by_id[rid], names) for rid in conflict.relations if rid in by_id],
+                    "facts": [
+                        {
+                            **fact_line(by_id[rid], names),
+                            "source": newest_source(document, backing.get(rid, set()), None),
+                        }
+                        for rid in conflict.relations
+                        if rid in by_id
+                    ],
                 }
                 for conflict in retrieved.conflicts
             ]

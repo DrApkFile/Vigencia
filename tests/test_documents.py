@@ -2,7 +2,15 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel
 
-from app.documents import Document, DocumentSource, known_cut, organisation_name, stated_year, tidy_extraction
+from app.documents import (
+    Document,
+    DocumentSource,
+    known_cut,
+    newest_source,
+    organisation_name,
+    stated_year,
+    tidy_extraction,
+)
 from vigencia.selfgraph_model import reply_json, selfgraph_prompt
 
 
@@ -97,3 +105,13 @@ def test_an_extraction_names_and_types_each_organisation_one_way() -> None:
             },
         ],
     }
+
+
+def test_a_fact_is_credited_to_its_newest_source_known_at_that_moment() -> None:
+    first = DocumentSource("doc:d:1", "Profile", datetime(2026, 1, 1, tzinfo=UTC))
+    update = DocumentSource("doc:d:2", "Update", datetime(2026, 1, 2, tzinfo=UTC))
+    document = Document("d", "ns", "Profile", [first, update])
+    both = {"doc:d:1", "doc:d:2"}
+    assert newest_source(document, both, None) == "Update"
+    assert newest_source(document, both, update.added_at) == "Profile"
+    assert newest_source(document, {"doc:d:2"}, update.added_at) == ""
