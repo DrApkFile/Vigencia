@@ -9,6 +9,7 @@ started again: requests already answered are kept and skipped. The key is read f
 import argparse
 import json
 import random
+import sys
 import threading
 import time
 import zipfile
@@ -95,6 +96,7 @@ class Runner:
                     }
                     break
                 result["error"] = f"http {response.status_code}"
+                print(f"attempt {attempt + 1}: http {response.status_code}", file=sys.stderr, flush=True)
                 if response.status_code == 429 and "PerDay" in response.text:
                     self.stop.set()
                     raise DailyLimitReached("the API's requests-per-day limit was reached")
