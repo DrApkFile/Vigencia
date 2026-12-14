@@ -34,7 +34,7 @@ TimeQA hard (Chen et al., 2021), official scorer, the same model behind every sy
 temperature 0, on Kaggle's free T4s).
 
 **Test (1,314 questions: a seeded sample of 1,001 test.hard questions and the 313 human rewordings on the same
-pages, scored once from tag `test1-scoring-v3`):** reading the whole page beat Vigencia, as it did on dev.
+pages, scored once from commit `ab91b6c`, tag `test1-scoring-v3`; the test answers were requested from `a8e0b3e`, tag `test1-scoring-v2`):** reading the whole page beat Vigencia, as it did on dev.
 
 | System | Exact match, test.hard | Exact match, reworded | Trust score | Wrong answers | Stale answers |
 |---|---|---|---|---|---|
