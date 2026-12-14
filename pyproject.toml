@@ -20,6 +20,9 @@ site = [
     "fastapi==0.124.4",
     "uvicorn==0.38.0",
 ]
+mcp = [
+    "selfgraph[mcp] @ git+https://github.com/hydra-db/selfgraph@935488f9",
+]
 
 [dependency-groups]
 dev = ["pytest==9.0.1", "hypothesis==6.148.2", "ruff==0.14.5", "pyright==1.1.407"]

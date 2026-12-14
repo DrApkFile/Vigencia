@@ -38,20 +38,62 @@ newsroom), a confident answer from the wrong year is worse than no answer.
 | `check_answerable` | Says, without a model, which terms of the question the graph held at that time |
 | `retrieve(numbered=True)` and `check_citations` | The numbered records behind an answer, and a check that the answer cites the right one |
 | Point-in-time reads plus a range read | "What changed between two years": started, ended, held throughout, came and went |
-| `neighbors` | The person's connections as they stood in a given year |
-| `insert.text` | Pasted text is recorded as a SelfGraph source, so it can be searched and quoted |
+| `neighbors` and `find_path` | The person's connections in a given year, and how two people in a document are linked |
+| `insert.text` with SelfGraph's own extraction and a schema | **Documents:** paste a profile, report or contract and SelfGraph reads it into dated facts in its own namespace ([`app/documents.py`](app/documents.py)) |
+| `contradiction="warn"` with schema caps, and the conflicts `retrieve` reports | **Documents:** a second document that disagrees ("two chairs of one board in 2021") is kept and flagged, not silently overwritten |
+| `known_at` (when the graph learned a fact) | **Documents:** "what did we know before the update arrived", next to "what was true in that year" |
+| `check_answerable`, `retrieve(numbered=True)`, `check_citations` | **Documents:** ask a question; the model answers only from the numbered records and must cite them, or says "Not on record" |
+| SelfGraph's MCP server (`selfgraph mcp`) | `make mcp` lets an AI assistant query Vigencia's graph read only (below) |
 
 **What SelfGraph can't do yet, and what we added.** SelfGraph 0.3.1 ends a relation only when another one
 supersedes it. Biographies need facts that simply end ("she left the board in 2004") and roles that overlap, so
 `end_relations` retires a relation with no successor through SelfGraph's own retirement code; every later read
 (`as_of`, ranges, neighbours, answerable) then respects the end. It reaches SelfGraph internals, so the version is
-pinned, and it is the change we propose upstream ([`briefing/OSS_CONTRIBUTION.md`](../briefing/OSS_CONTRIBUTION.md)).
-Not used: `diff`, which lists what was written to the graph in a time window rather than what was true then, and
-SelfGraph's LLM extraction, which has a start time but no end time, so pages are read by our own prompt.
+pinned, and it is the change we propose upstream: [hydra-db/selfgraph#1521](https://github.com/hydra-db/selfgraph/issues/1521).
+SelfGraph's extraction has a start time but no end time, so the benchmark pages are read by our own prompt; for
+pasted documents SelfGraph extracts, the schema asks for the end year as a property, and `end_relations` applies it.
+SelfGraph's `diff` lists what was written to the graph in a window rather than what was true then, so the
+"what changed" view uses valid-time reads instead; `diff` is still available to assistants through the MCP server.
 
 Moving the dates into SelfGraph cost nothing measurable: on dev its read gave the same answer as the earlier
 code read on 295 of 301 questions, and on test.hard it scored 34.6 against 34.9 (run `native1`, below). A read
 takes 6 ms at the median and 20 ms at the 90th percentile.
+
+## Documents: bring your own text
+
+The **Documents** section of the site works on text you paste (up to 6,000 characters, 6 a visitor an hour),
+with SelfGraph doing the reading, storing and checking. Three made-up samples show the full loop: a profile, an
+update that ends a role, and an annual report that disagrees with both. For each document you get:
+
+- **Dated facts** with the source they came from, including roles that ended.
+- **A year view:** what held in a chosen year, and what the graph knew before a later document arrived.
+- **Conflicts:** facts that can't both be true (one chair per board) are flagged in red with both sources.
+- **Ask:** an answer that cites its records, SelfGraph's answerable verdict and its citation check, or "Not on record".
+- **Connections:** how two people are linked, as a path drawn by SelfGraph.
+
+The live model is Gemma 4 26B on Google's free tier, with Gemini 2.5 Flash-Lite as a fallback when Gemma is
+busy. Documents are kept until the site restarts.
+
+## Ask the graph from an AI assistant (MCP)
+
+`make mcp` starts SelfGraph's own MCP server over the running site's graph, read only and pinned to one
+namespace, so an assistant such as Claude Desktop or Cursor can call `retrieve`, `check_answerable`,
+`find_entities`, `neighbors`, `find_path`, `graph_diff` and `check_citations` but can't change anything.
+Start `make site` first, then add this to the assistant's MCP settings (use your clone's path):
+
+```json
+{
+  "mcpServers": {
+    "vigencia": {
+      "command": "make",
+      "args": ["-s", "-C", "/path/to/vigencia", "mcp"]
+    }
+  }
+}
+```
+
+`VIGENCIA_MCP_NAMESPACE` picks another graph, such as `doc-<id>` for a pasted document. Checked with the MCP
+Python client: 10 tools listed, no write tools, and `check_answerable` with `as_of` answered from the graph.
 
 ## Results
 
@@ -151,7 +193,8 @@ search also needs the passages embedded once (bge-base). `make eval` recomputes 
 make data      # TimeQA at its pinned commit, checked against pinned hashes
 make hydradb   # HydraDB 0.5.0 on 127.0.0.1:7687 (second terminal)
 make eval      # replays the cached replies and rewrites benchmark/evidence
-make site      # the site on http://localhost:7860 (GEMINI_API_KEY enables free-form questions and adding people)
+make site      # the site on http://localhost:7860 (GEMINI_API_KEY enables free-form questions, adding people and Documents)
+make mcp       # SelfGraph's MCP server over the site's graph, read only, for an AI assistant
 make test lint
 ```
 
@@ -164,7 +207,9 @@ make test lint
 - One model only. Results may differ with another model.
 - Extraction is only as good as the model's reading: a fact the model misses is "not on record", never guessed.
 - The end-date read reaches SelfGraph internals until SelfGraph has an end of its own; the selfgraph version is pinned.
-- People added on the site last until the site restarts (HydraDB 0.5.0's local store, `docs/REALITY_SPIKES.md`).
+- Documents: SelfGraph's extraction varies from run to run, so an update may not always record an end year, and a
+  name sometimes comes out as "board of X" rather than X. Every fact shows its source so this can be checked.
+- People and documents added on the site last until the site restarts (HydraDB 0.5.0's local store, `docs/REALITY_SPIKES.md`).
 
 ## A note on history
 

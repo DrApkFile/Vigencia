@@ -1,7 +1,7 @@
 PY ?= uv run --frozen python
 export UV_PROJECT_ENVIRONMENT ?= .venv
 
-.PHONY: data test lint hydradb import eval eval-live site snapshot
+.PHONY: data test lint hydradb import eval eval-live site snapshot mcp
 
 data:
 	$(PY) benchmark/scripts/fetch_data.py
@@ -38,3 +38,8 @@ snapshot:
 site:
 	uv sync --frozen --extra site
 	VIGENCIA_PYTHON_BIN=$(UV_PROJECT_ENVIRONMENT)/bin bash app/start.sh
+
+# SelfGraph's MCP server over the running site's graph, read only, for an AI assistant (stdio)
+mcp:
+	uv sync --frozen --extra site --extra mcp
+	VIGENCIA_PYTHON_BIN=$(UV_PROJECT_ENVIRONMENT)/bin bash scripts/mcp_server.sh
