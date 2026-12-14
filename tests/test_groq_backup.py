@@ -35,3 +35,21 @@ def test_a_refused_groq_call_comes_back_failed_not_empty_success() -> None:
     backend = GroqBackend("k", limits=QUICK, transport=httpx.MockTransport(lambda _: httpx.Response(401)))
     reply = backend.complete(parse_request("site-parse|x", "x"))
     assert not reply.ok and reply.error == "http 401" and reply.text == ""
+
+
+def test_a_model_the_account_cannot_use_moves_on_to_the_next_groq_model() -> None:
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        model = str(json.loads(request.content)["model"])
+        asked.append(model)
+        if model == "llama-3.3-70b-versatile":
+            return httpx.Response(404, json={"error": {"message": "no access", "code": "model_not_found"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "fine"}}], "usage": {}})
+
+    backend = GroqBackend("k", limits=QUICK, transport=httpx.MockTransport(answer))
+    reply = backend.complete(parse_request("site-parse|x", "x"))
+    assert reply.ok and reply.text == "fine"
+    assert asked == ["llama-3.3-70b-versatile", "openai/gpt-oss-120b"]
+    assert reply.model_id.startswith("openai/gpt-oss-120b on Groq")
+    assert backend.complete(parse_request("site-parse|y", "y")).ok and asked[-1] == "openai/gpt-oss-120b"
