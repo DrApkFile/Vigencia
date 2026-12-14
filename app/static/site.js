@@ -190,11 +190,56 @@ async function openPerson(link) {
       parts.push(el("p", { class: "mono-label sub-title" }, "Benchmark questions about them"), chips);
     }
     parts.push(person.facts.length ? personTimeline(person.facts) : el("p", { class: "empty sub-title" }, "Nothing dated on record."));
+    if (person.facts.length) parts.push(changesBlock(link, person.facts));
     const box = el("div", { class: "answer-in" }, ...parts);
     card.replaceChildren(box);
   } catch (error) {
     card.replaceChildren(el("p", { class: "note" }, error.message));
   }
+}
+
+function yearsOf(facts) {
+  const years = facts.flatMap((f) => [f.start, f.end]).filter(Number.isInteger).map((m) => Math.floor(m / 12));
+  return { first: Math.min(...years), last: Math.max(...years) };
+}
+
+function factList(title, facts) {
+  if (!facts.length) return null;
+  return el("div", {}, el("p", { class: "mono-label" }, `${title} (${facts.length})`),
+    el("ul", { class: "changes" }, ...facts.map((f) => el("li", {}, `${f.relation.replaceAll("_", " ")}: ${f.value}`,
+      f.start_text ? el("span", { class: "when" }, ` ${span(f)}`) : null))));
+}
+
+function changesBlock(link, facts) {
+  const { first, last } = yearsOf(facts);
+  const since = el("input", { type: "number", min: "1", max: "9998", value: String(first), "aria-label": "From year" });
+  const until = el("input", { type: "number", min: "1", max: "9998", value: String(Math.min(last, first + 5)), "aria-label": "To year" });
+  const out = el("div", { class: "changes-out" });
+  async function show() {
+    out.replaceChildren(el("p", { class: "loading" }, "Asking SelfGraph"));
+    try {
+      const d = await api(`/api/changes?link=${encodeURIComponent(link)}&since=${since.value}&until=${until.value}`);
+      const c = await api(`/api/connections?link=${encodeURIComponent(link)}&year=${since.value}`);
+      out.replaceChildren(
+        factList(`Started between ${d.since} and ${d.until}`, d.started),
+        factList(`Ended between ${d.since} and ${d.until}`, d.ended),
+        factList("Held throughout", d.held_throughout),
+        d.came_and_went.length ? el("p", {}, el("b", {}, "Came and went in between: "),
+          d.came_and_went.map((x) => `${x.relation.replaceAll("_", " ")}: ${x.value}`).join("; ")) : null,
+        el("p", { class: "mono-label" }, `Connected in ${c.year}, SelfGraph's neighbours walk`),
+        c.links.length ? el("p", {}, c.links.map((x) => `${x.relation.replaceAll("_", " ")}: ${x.value}`).join("; "))
+          : el("p", { class: "empty" }, "Nothing on record that year."),
+        (!d.started.length && !d.ended.length && !d.held_throughout.length && !d.came_and_went.length)
+          ? el("p", { class: "empty" }, "Nothing on record in those years.") : null);
+    } catch (error) {
+      out.replaceChildren(el("p", { class: "note" }, error.message));
+    }
+  }
+  return el("div", { class: "selfgraph" },
+    el("p", { class: "mono-label sub-title" }, "What changed, from SelfGraph's point-in-time reads"),
+    el("div", { class: "years" }, "From ", since, " to ", until, " ",
+      el("button", { type: "button", class: "chip", onclick: show }, "Show what changed")),
+    out);
 }
 
 // ---------- asking ----------
@@ -262,8 +307,46 @@ function answerView(result, benchmarkItem) {
         relationBlock(r.relation, result.timeline, range, { window, hit: result.answer })));
     }
   }
+  if (result.check || result.sources) parts.push(selfGraphBlock(result));
   if (benchmarkItem) parts.push(compareBlock(benchmarkItem));
   return el("div", { class: "answer-in" }, ...parts);
+}
+
+const VERDICTS = {
+  answerable: "the graph holds everything the question names at that time",
+  partial: "the graph holds some of what the question names at that time",
+  not_answerable: "the graph holds nothing the question names at that time",
+  uncertain: "the graph can't tell",
+};
+
+function recordText(text) {
+  const cut = text.indexOf(" {");
+  return cut > 0 ? text.slice(0, cut) : text;
+}
+
+function selfGraphBlock(result) {
+  const box = el("div", { class: "selfgraph" }, el("p", { class: "mono-label sub-title" }, "How SelfGraph answered"));
+  box.append(el("p", { class: "hint" },
+    "The dates live in SelfGraph's own valid time. The answer is SelfGraph's read of what was true in that window; no model writes it."));
+  if (result.check) {
+    const c = result.check;
+    box.append(el("p", {}, el("b", {}, "Answerable check: "), `${c.verdict.replaceAll("_", " ")}, ${VERDICTS[c.verdict] || ""}.`,
+      c.covered.length ? ` Found: ${c.covered.join(", ")}.` : "",
+      c.missing.length ? ` Not found: ${c.missing.join(", ")}.` : ""));
+  }
+  const s = result.sources;
+  if (s && s.records.length) {
+    const list = el("ol", { class: "records" });
+    for (const record of s.records) {
+      list.append(el("li", { class: record.n === s.cited ? "cited" : "", value: String(record.n) },
+        el("span", { class: "kind" }, record.kind), " ", recordText(record.text)));
+    }
+    box.append(el("p", {}, el("b", {}, "Retrieved for that time, numbered: ")), list);
+    box.append(el("p", { class: s.citation_ok ? "right" : "wrong" },
+      s.cited ? `The answer cites record [${s.cited}], and SelfGraph's citation check ${s.citation_ok ? "passed" : "did not pass"}.`
+        : "No retrieved record carries this answer."));
+  }
+  return box;
 }
 
 async function ask(question, benchmarkItem = null, { scroll = false, aboutOpen = true } = {}) {

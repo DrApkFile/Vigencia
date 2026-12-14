@@ -1,6 +1,9 @@
 """Vigencia's site: browse dated timelines stored in HydraDB, ask "who or what, and when", add a person.
 
-Every answer is read from HydraDB by the same code the benchmark scores (G1): no model writes the answer.
+Every fact's dates live in SelfGraph's own valid time (vigencia.native_store): an answer is a SelfGraph range read
+of the question's window, ranked by the rules the benchmark scores. SelfGraph also checks the question is answerable,
+returns the cited path behind each answer, says what changed between two dates, and records pasted text as a
+source. No model writes the answer.
 """
 
 import asyncio
@@ -9,6 +12,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -16,14 +20,15 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, TypeAdapter
-from selfgraph import SelfGraph
+from selfgraph import SelfGraph, neighbors_mermaid
 
 from app.live import LiveModel, LiveUnavailable, wikipedia_text
 from vigencia.graph import PageTimeline, name_key
+from vigencia.native_store import all_spells, facts_as_of, month_date, read_window, store_timelines_native
 from vigencia.question_parse import ParsedQuestion, TimeWindow, only_template_parse
 from vigencia.relations import RELATION_KINDS
-from vigencia.store import open_graph, page_entity_id, read_subject_facts, resolve_subject, store_timelines
-from vigencia.timeline import ChosenFact, DatedFact, ReadPolicy, facts_in_window
+from vigencia.store import open_graph, page_entity_id, relation_type, resolve_subject
+from vigencia.timeline import ChosenFact, DatedFact, ReadPolicy
 from vigencia.timeparse import describe_month
 
 HERE: Final = Path(__file__).resolve().parent
@@ -86,7 +91,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     STATE.benchmark = snapshot.get("benchmark", {})
     STATE.results = snapshot.get("results", {})
     async with open_graph(NAMESPACE) as graph:
-        await store_timelines(graph, timelines)
+        await store_timelines_native(graph, timelines, POLICY)
         STATE.graph = graph
         for timeline in timelines:
             if timeline.subject_facts():
@@ -164,7 +169,7 @@ async def person(link: str) -> dict[str, object]:
     found = STATE.people.get(link)
     if found is None:
         raise HTTPException(404, "Nobody with that link is on record here.")
-    facts = await read_subject_facts(graph(), page_entity_id(link))
+    facts = await all_spells(graph(), page_entity_id(link))
     facts.sort(key=lambda fact: (fact.relation_label, fact.start if fact.start is not None else 10**9, fact.fact_id))
     return {
         "link": link,
@@ -221,11 +226,12 @@ async def ask(body: AskBody) -> dict[str, object]:
         "read_by": read_by,
     }
     entity = await resolve_subject(graph(), parsed.subject)
+    check = await answerable(question, parsed.window)
     if not entity.startswith("subject:"):
-        return {"status": "not_on_record", "reason": NOT_ON_RECORD_REASONS[entity], "reading": reading}
-    everything = await read_subject_facts(graph(), entity)
+        return {"status": "not_on_record", "reason": NOT_ON_RECORD_REASONS[entity], "reading": reading, "check": check}
+    everything = await all_spells(graph(), entity)
     facts = [fact for fact in everything if fact.relation_label == parsed.relation_label]
-    in_window = facts_in_window(facts, parsed.window, POLICY)
+    in_window = await read_window(graph(), entity, parsed.relation_label, parsed.window, POLICY)
     timeline = sorted((fact_view(f) for f in facts), key=lambda view: view["start"] or 0)  # type: ignore[arg-type,return-value]
     person_link = next((p.link for p in STATE.people.values() if page_entity_id(p.link) == entity), None)
     if not in_window:
@@ -236,6 +242,7 @@ async def ask(body: AskBody) -> dict[str, object]:
             "reading": reading,
             "timeline": timeline,
             "person": person_link,
+            "check": check,
         }
     return {
         "status": "answered",
@@ -244,6 +251,92 @@ async def ask(body: AskBody) -> dict[str, object]:
         "reading": reading,
         "timeline": timeline,
         "person": person_link,
+        "check": check,
+        "sources": await cited_path(entity, parsed.relation_label, parsed.window, in_window[0]),
+    }
+
+
+async def answerable(question: str, window: TimeWindow) -> dict[str, object]:
+    """SelfGraph's own check, without a model, of whether the graph held what the question names at that time."""
+    report = await graph().check_answerable(question, as_of=month_date(window.span.first).date())
+    return {
+        "verdict": report.verdict,
+        "covered": [term.term for term in report.terms if term.status != "missing"],
+        "missing": report.missing,
+    }
+
+
+async def cited_path(entity: str, relation_label: str, window: TimeWindow, chosen: ChosenFact) -> dict[str, object]:
+    """SelfGraph's retrieval around the subject in the window, numbered, and its check that the answer cites it."""
+    result = await graph().retrieve(
+        entity_ids=[entity],
+        valid_from=month_date(window.span.first).date(),
+        valid_to=month_date(window.span.last + 1).date(),
+        depth=1,
+        numbered=True,
+        budget_tokens=900,
+    )
+    evidence = result.evidence or []
+    wanted = relation_type(relation_label)
+    cited = next(
+        (
+            item.n
+            for item in evidence
+            if item.kind == "relation" and f"-[{wanted}]->" in item.text and chosen.fact.value in item.text
+        ),
+        None,
+    )
+    report = await graph().check_citations(f"{chosen.fact.value} [{cited}].", result) if cited else None
+    return {
+        "records": [{"n": item.n, "kind": item.kind, "text": item.text} for item in evidence[:12]],
+        "cited": cited,
+        "citation_ok": report.ok if report is not None else False,
+    }
+
+
+def year_moment(year: int) -> datetime:
+    return datetime(year, 1, 1, tzinfo=UTC)
+
+
+@app.get("/api/changes")
+async def changes(link: str, since: int, until: int) -> dict[str, object]:
+    """What changed for a person between two years, from SelfGraph's point-in-time and range reads."""
+    if link not in STATE.people:
+        raise HTTPException(404, "Nobody with that link is on record here.")
+    if not 1 <= since < until <= 9998:
+        raise HTTPException(422, "Give two years, the first before the second.")
+    entity = page_entity_id(link)
+    before = {(f.relation_label, f.value): f for f in await facts_as_of(graph(), entity, year_moment(since))}
+    after = {(f.relation_label, f.value): f for f in await facts_as_of(graph(), entity, year_moment(until))}
+    page = await graph().relations.list(
+        from_entity=entity, valid_from=year_moment(since), valid_to=year_moment(until), valid_mode="starts", limit=200
+    )
+    started_between = {(r.type.lower(), str(r.properties.get("value", ""))) for r in page.items}
+    return {
+        "since": since,
+        "until": until,
+        "held_throughout": [fact_view(f) for key, f in sorted(before.items()) if key in after],
+        "ended": [fact_view(f) for key, f in sorted(before.items()) if key not in after],
+        "started": [fact_view(f) for key, f in sorted(after.items()) if key not in before],
+        "came_and_went": [
+            {"relation": relation, "value": value}
+            for relation, value in sorted(started_between - set(after) - set(before))
+        ],
+    }
+
+
+@app.get("/api/connections")
+async def connections(link: str, year: int) -> dict[str, object]:
+    """The person's graph neighbourhood as it stood in one year, from SelfGraph's neighbours walk."""
+    if link not in STATE.people:
+        raise HTTPException(404, "Nobody with that link is on record here.")
+    result = await graph().neighbors(page_entity_id(link), as_of=year_moment(year).date().replace(month=7), limit=40)
+    return {
+        "year": year,
+        "mermaid": neighbors_mermaid(result),
+        "links": [
+            {"relation": r.type.lower(), "value": str(r.properties.get("value", r.to_entity))} for r in result.relations
+        ],
     }
 
 
@@ -277,7 +370,8 @@ async def add(body: AddBody, request: Request) -> dict[str, object]:
             "dropped": dict(tally.dropped),
         }
     async with STATE.write_lock:
-        await store_timelines(graph(), [timeline])
+        await graph().insert.text(text, source_id=timeline.link, facts={"entities": [], "relations": []})
+        await store_timelines_native(graph(), [timeline], POLICY)
         STATE.people[timeline.link] = Person(timeline.link, timeline.title, sorted(timeline.names), added=True)
     return {"added": True, "link": timeline.link, "facts": tally.facts_kept, "dropped": dict(tally.dropped)}
 
