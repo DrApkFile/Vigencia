@@ -3,6 +3,9 @@
   build: writes batch test2 (G1+ answer requests for test1's dev and test sets) for the Kaggle notebook.
   score: scores G1+ from the cache and compares it, paired, with test1's arms on the same questions.
 
+  --backend gemini-api writes batch test2-api instead: the test set alone, for the same Gemma weights served by
+  the Gemini API (decision log, 14 Dec 13:00), used only if the Kaggle run is cancelled before it starts.
+
 The facts come from the same graph test1 built, from the same cached extraction and parse replies. Questions
 whose subject the graph doesn't hold are answered "not on record" without a model call, as G1 answers them.
 """
@@ -15,7 +18,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -47,6 +50,9 @@ from vigencia.timeqa import Question, load_pages
 
 SOURCE_BATCH = "test1"
 BATCH = "test2"
+API_BATCH = "test2-api"
+# The same Gemma 4 26B-A4B weights served by the Gemini API at full precision, as build_batch.py's fallback.
+API_MODEL_ID = "gemma-4-26b-a4b-it@gemini-api"
 COMPARED_ARMS = ("G1", "A1k10", "A3k10", "A2k10", "A4", "A0")
 
 
@@ -86,22 +92,26 @@ async def contexts_for(question_set: QuestionSet, cache: ReplyCache, model_id: s
     return out
 
 
-def build() -> None:
+def build(api: bool) -> None:
     manifest, _, _ = load_set("dev")
     model_id = str(manifest["model_id"])
+    answer_model_id = API_MODEL_ID if api else model_id
+    batch = API_BATCH if api else BATCH
     requests: list[LlmRequest] = []
-    for set_name in ("dev", "test"):
+    for set_name in ("test",) if api else ("dev", "test"):
         _, question_set, cache = load_set(set_name)
         contexts = asyncio.run(contexts_for(question_set, cache, model_id))
         by_question = {question_key(q): q for q in question_set.questions()}
         requests += [graph_plus_request(by_question[k], c) for k, c in contexts.items() if c is not None]
-    out = WORK_DIR / "batches" / BATCH
-    written = export_requests(requests, model_id, out / "requests.jsonl")
+    out = WORK_DIR / "batches" / batch
+    written = export_requests(requests, answer_model_id, out / "requests.jsonl")
     sets = manifest["sets"]
+    if api:
+        sets = {"test": cast(dict[str, object], sets)["test"]}
     new_manifest = {
-        "batch": BATCH,
+        "batch": batch,
         "source_batch": SOURCE_BATCH,
-        "model_id": model_id,
+        "model_id": answer_model_id,
         "sets": sets,
         "arms": [GRAPH_PLUS_ARM],
         "requests": written,
@@ -113,10 +123,13 @@ def build() -> None:
     print(f"{written} G1+ requests, about {tokens:,} prompt tokens, in {out}")
 
 
-def score(set_name: str) -> None:
+def score(set_name: str, api: bool) -> None:
     manifest, question_set, cache = load_set(set_name)
     model_id = str(manifest["model_id"])
     contexts = asyncio.run(contexts_for(question_set, cache, model_id))
+    batch = API_BATCH if api else BATCH
+    answer_model_id = API_MODEL_ID if api else model_id
+    answers = ReplyCache(CACHE_DIR, answer_model_id) if api else cache
     questions: list[Question] = question_set.questions()
     stale = stale_by_key(questions)
     rows: list[ScoredAnswer] = []
@@ -126,7 +139,7 @@ def score(set_name: str) -> None:
         if context is None:
             text: str | None = NOT_ON_RECORD
         else:
-            reply = cache.successful(graph_plus_request(question, context).request_id(model_id))
+            reply = answers.successful(graph_plus_request(question, context).request_id(answer_model_id))
             text = reply.text if reply is not None else None
         rows.append(score_answer(GRAPH_PLUS_ARM, question, text, stale[key]))
     source = EVIDENCE_DIR / SOURCE_BATCH / set_name
@@ -147,17 +160,17 @@ def score(set_name: str) -> None:
             }
         return result
 
-    out = EVIDENCE_DIR / BATCH / set_name
+    out = EVIDENCE_DIR / batch / set_name
     out.mkdir(parents=True, exist_ok=True)
     with (out / f"{GRAPH_PLUS_ARM}.jsonl").open("w", encoding="utf-8") as handle:
         for row in rows:
             handle.write(json.dumps(as_record(row), ensure_ascii=False) + "\n")
     by_split: dict[str, dict[str, Any]] = {s: summarise([r for r in rows if r.split == s]) for s in question_set.splits}
     summary: dict[str, Any] = {
-        "batch": BATCH,
+        "batch": batch,
         "source_batch": SOURCE_BATCH,
         "set": set_name,
-        "model_id": model_id,
+        "model_id": answer_model_id,
         "questions": len(rows),
         "answered_without_a_call": sum(1 for c in contexts.values() if c is None),
         "arm": summarise(rows),
@@ -173,11 +186,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("build", "score"))
     parser.add_argument("--set", dest="set_name", default="test")
+    parser.add_argument("--backend", choices=("kaggle", "gemini-api"), default="kaggle")
     args = parser.parse_args()
+    api = args.backend == "gemini-api"
+    if api and args.set_name != "test":
+        parser.error("the API fallback answers the test set only")
     if args.command == "build":
-        build()
+        build(api)
     else:
-        score(args.set_name)
+        score(args.set_name, api)
 
 
 if __name__ == "__main__":
