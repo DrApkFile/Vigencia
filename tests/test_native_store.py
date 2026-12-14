@@ -69,7 +69,11 @@ def test_selfgraph_range_read_respects_an_end_with_no_successor_and_a_later_retu
                 facts = await facts_true_in_window(graph, entity, "sports_team", window)
                 seen[year] = sorted(f.value for f in facts)
             chosen = await read_window(
-                graph, entity, "sports_team", TimeWindow("in", MonthSpan(month_index(2010, 6), month_index(2010, 6))), POLICY
+                graph,
+                entity,
+                "sports_team",
+                TimeWindow("in", MonthSpan(month_index(2010, 6), month_index(2010, 6))),
+                POLICY,
             )
             seen[0] = [chosen[0].fact.value]
             await graph.drop_namespace()

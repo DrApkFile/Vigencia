@@ -53,7 +53,7 @@
         <p class="hero-lede">Ask who held a role, a team or an employer at a given time. Vigencia answers from a dated
           timeline in HydraDB and shows the sentence it came from.</p>
         <p class="hero-sub">When nothing on record covers that time, it says <em>not on record</em> instead of
-          guessing. The answer is picked by code reading dates, not by a model.</p>
+          guessing. The answer is SelfGraph's read of what was true at that time, not a model's guess.</p>
         <div class="buttons">
           <a class="button primary" href="#ask">Try it yourself &rarr;</a>
           <a class="button ghost" href="#timelines">Browse timelines</a>
@@ -141,8 +141,8 @@
       <li class="panel">
         <p class="mono-label">Step 2</p>
         <h3>Store</h3>
-        <p>The facts go into HydraDB through SelfGraph as a dated graph: person, kind of fact, value, start, end and
-          the source sentence.</p>
+        <p>The facts go into HydraDB through SelfGraph. Each spell is a relation in SelfGraph's own valid time: it
+          starts on its first month and is ended on its last, and a return becomes a new version.</p>
       </li>
       <li class="panel">
         <p class="mono-label">Step 3</p>
@@ -153,8 +153,8 @@
       <li class="panel">
         <p class="mono-label">Step 4</p>
         <h3>Answer</h3>
-        <p>Code reads that person's facts back from HydraDB and keeps the ones whose dates cover the time asked. If
-          none does, the answer is not on record.</p>
+        <p>SelfGraph reads what was true in that window, checks whether the graph can answer, and returns the
+          numbered records the answer cites. If nothing covers that time, the answer is not on record.</p>
       </li>
     </ol>
   </section>

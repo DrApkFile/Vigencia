@@ -3,6 +3,7 @@
 
 const ARM_NAMES = {
   G1: "Vigencia (dated graph in HydraDB)",
+  G1sg: "Vigencia, read through SelfGraph's valid time",
   A4: "Whole Wikipedia page in the prompt",
   A3k10: "Hybrid search, top 10 passages",
   A1k10: "Vector search, top 10 passages",
@@ -459,10 +460,10 @@ async function addPerson(event) {
 
 // ---------- results ----------
 
-function figure(title, ours, others, unit, text) {
-  const rest = others.map(([arm, value]) => `${SHORT_NAMES[arm] || arm}: ${value.toFixed(1)}${unit}`).join(" · ");
+function figure(title, ours, others, unit, text, digits = 1) {
+  const rest = others.map(([arm, value]) => `${SHORT_NAMES[arm] || arm}: ${value.toFixed(digits)}${unit}`).join(" · ");
   return el("div", { class: "panel figure mend" },
-    el("p", { class: "big" }, ours.toFixed(1), el("small", {}, unit)),
+    el("p", { class: "big" }, ours.toFixed(digits), el("small", {}, unit)),
     el("p", { class: "mono-label label" }, `Vigencia · ${title}`),
     el("p", { class: "text" }, text),
     rest ? el("p", { class: "hint" }, rest) : null);
@@ -477,27 +478,42 @@ function showResults(results) {
   const devArms = devPair ? results[devPair].arms : {};
   const rows = Object.keys(ARM_NAMES).filter((arm) => arm in arms && arms[arm].missing_replies < arms[arm].questions);
   const label = pair.endsWith(":test") ? "test" : "dev";
-  const heads = ["System", `Exact match, ${label}`, ...(devPair ? ["Exact match, dev"] : []), "Wrong answers", "Stale answers"];
+  const heads = ["System", `Exact match, ${results[pair].split || label}`, ...(devPair ? ["Exact match, dev"] : []), "Wrong answers", "Stale answers"];
   const table = document.getElementById("results-table");
   table.replaceChildren(el("tr", {}, ...heads.map((h) => el("th", {}, h))));
   for (const arm of rows) {
     const s = arms[arm];
     const dev = devArms[arm];
-    table.append(el("tr", { class: arm === "G1" ? "ours" : "" }, el("td", {}, ARM_NAMES[arm]),
+    table.append(el("tr", { class: arm.startsWith("G1") ? "ours" : "" }, el("td", {}, ARM_NAMES[arm]),
       el("td", { class: "num" }, `${s.em.toFixed(1)}%`),
       devPair ? el("td", { class: "num" }, dev ? `${dev.em.toFixed(1)}%` : "not run") : null,
       el("td", { class: "num" }, `${s.wrong_answer_rate.toFixed(1)}%`),
       el("td", { class: "num" }, `${s.stale_answer_rate.toFixed(1)}%`)));
   }
   if (arms.G1) {
-    const others = (key) => ["A4", "A1k10", "A2k10"].filter((arm) => arm in arms).map((arm) => [arm, arms[arm][key]]);
-    document.getElementById("figures").replaceChildren(
-      figure("exact match", arms.G1.em, others("em"), "%", "Answers the official scorer counts right, not on record included."),
-      figure("wrong answers", arms.G1.wrong_answer_rate, others("wrong_answer_rate"), "%", "Questions answered with confidence and marked wrong."),
-      figure("stale answers", arms.G1.stale_answer_rate, others("stale_answer_rate"), "%", "Wrong answers that were true at another time."));
+    const shown = ["A1k10", "A4", "A2k10"];
+    const others = (key) => shown.filter((arm) => arm in arms).map((arm) => [arm, arms[arm][key]]);
+    const figures = [figure("exact match", arms.G1.em, others("em"), "%", "Answers the official scorer counts right, not on record included.")];
+    const changed = results[pair].changed_answers;
+    if (changed && changed.arms.G1) {
+      const vector = changed.arms.A1k10;
+      const rest = shown.filter((arm) => arm in changed.arms).map((arm) => [arm, changed.arms[arm].em]);
+      figures.push(figure("answers that changed", changed.arms.G1.em, rest, "%",
+        `The ${changed.questions} questions whose answer was different at another time.` +
+        (vector ? ` Right on ${vector.vigencia_right_only} that vector search missed, wrong on ${vector.vigencia_wrong_only} it got (p = ${vector.mcnemar_p.toFixed(3)}).` : "")));
+    }
+    const cost = results[pair].cost_latency;
+    if (cost && cost.vigencia_tokens_per_question) {
+      const tokens = (kind) => kind.input_tokens_mean + kind.output_tokens_mean;
+      const ours = cost.vigencia_tokens_per_question.input + cost.vigencia_tokens_per_question.output;
+      const rest = shown.filter((arm) => arm in cost.by_request_kind).map((arm) => [arm, tokens(cost.by_request_kind[arm])]);
+      figures.push(figure("model tokens per question", ours, rest, "", "Most questions are read by fixed rules and answered by a SelfGraph read in about 6 ms, with no model call.", 0));
+    }
+    document.getElementById("figures").replaceChildren(...figures);
   }
+  const scope = results[pair].split ? `${results[pair].split}, ${results[pair].questions}` : `${results[pair].questions}`;
   document.getElementById("results-note").textContent = pair.endsWith(":test")
-    ? `TimeQA hard, ${results[pair].questions} test questions scored once${devPair ? ` and ${results[devPair].questions} development questions` : ""}, the same model behind every system. Reading the whole page scored higher than Vigencia on both; the dates are what make the graph work.`
+    ? `TimeQA ${scope} test questions scored once${devPair ? `, and ${results[devPair].questions} development questions` : ""}, the same model behind every system. Vigencia beats vector search where the answer changed over time and costs a fifth of the tokens; reading the whole page still scores higher overall.`
     : `TimeQA hard, ${results[pair].questions} development questions, the same model behind every system. Test results are still being scored.`;
   document.getElementById("results").hidden = false;
 }

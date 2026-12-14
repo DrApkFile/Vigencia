@@ -37,6 +37,36 @@ def evidence_by_key(batch: str, set_name: str) -> dict[str, dict[str, dict[str, 
     return by_key
 
 
+def results_of(batch: str, set_name: str) -> dict[str, object] | None:
+    """One run's scores for the site: test.hard when the run has it, plus the changed-answer and cost files."""
+    run_dir = EVIDENCE_DIR / batch / set_name
+    summary_path = run_dir / "summary.json"
+    if not summary_path.exists():
+        return None
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    by_split = summary.get("arms_by_split", {})
+    split = "test.hard" if "test.hard" in by_split else None
+    arms = by_split[split] if split else summary["arms"]
+    result: dict[str, object] = {
+        "questions": next(iter(arms.values()))["questions"],
+        "all_questions": summary["questions"],
+        "split": split,
+        "arms": arms,
+    }
+    native = EVIDENCE_DIR / "native1" / set_name / "summary.json"
+    if native.exists():
+        native_summary = json.loads(native.read_text(encoding="utf-8"))
+        native_arms = native_summary.get("arm_by_split", {})
+        native_arm = native_arms.get(split) if split else native_summary.get("arm")
+        if native_arm:
+            arms["G1sg"] = native_arm
+    for name in ("changed_answers", "cost_latency"):
+        path = run_dir / f"{name}.json"
+        if path.exists():
+            result[name] = json.loads(path.read_text(encoding="utf-8"))
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("sets", nargs="+", help="batch:set pairs, for example dev1:dev test1:test")
@@ -46,16 +76,29 @@ def main() -> None:
         default=[],
         help="batch:set pairs whose scores are shown but whose people are not loaded, to keep the site under 0.5 GB",
     )
+    parser.add_argument(
+        "--refresh-results",
+        action="store_true",
+        help="rewrite only the scores in the existing snapshot, keeping its people and questions",
+    )
     args = parser.parse_args()
+    if args.refresh_results:
+        snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+        pairs = [*args.results_only, *args.sets]
+        snapshot["results"] = {pair: r for pair in pairs if (r := results_of(*pair.split(":"))) is not None}
+        SNAPSHOT.write_text(json.dumps(snapshot, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("results refreshed:", list(snapshot["results"]))
+        return
     pages_out: dict[str, dict[str, object]] = {}
     questions_out: dict[str, list[dict[str, object]]] = {}
     results: dict[str, object] = {}
     for pair in [*args.results_only, *args.sets]:
         batch, set_name = pair.split(":")
-        summary_path = EVIDENCE_DIR / batch / set_name / "summary.json"
-        if summary_path.exists():
-            summary = json.loads(summary_path.read_text(encoding="utf-8"))
-            results[pair] = {"questions": summary["questions"], "arms": summary["arms"]}
+        run_results = results_of(batch, set_name)
+        if run_results is not None:
+            results[pair] = run_results
+        if args.refresh_results:
+            continue
         if pair not in args.sets:
             continue
         manifest = json.loads((WORK_DIR / "batches" / batch / "manifest.json").read_text(encoding="utf-8"))

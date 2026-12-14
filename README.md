@@ -94,7 +94,8 @@ questions. Trust score, wrong and stale answers are on test.hard. The preregiste
 another value for the same relation at another time (the "conflict set", fixed before the run), Vigencia scored
 29.5 against vector search's 24.1. It was right on 133 questions vector search got wrong, and wrong on 89 it got
 right (McNemar p = 0.004). Over all test.hard questions the gap shrinks to 2.7 and is not significant. Reading the
-whole page scored 32.0 on that set.
+whole page scored 32.0 on that set. These figures are in
+`benchmark/evidence/test1/test/changed_answers.json`, written by `make eval`.
 
 Handing the model the correct page (A5) scored 36.8 on test.hard; 53 of its 1,314 replies were missing and count as wrong. Vigencia did beat keyword search by 8.5 points (CI 5.3 to 11.7), the fused search by 4.5 (CI 1.4 to 7.6) and
 the model alone by 19.8. Without the 5 pages that sit in both the dev and test pools (1,283 questions left) the
