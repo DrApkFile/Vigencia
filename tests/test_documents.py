@@ -1,10 +1,12 @@
 from datetime import UTC, datetime
 
 from pydantic import BaseModel
+from selfgraph.models import Relation
 
 from app.documents import (
     Document,
     DocumentSource,
+    earlier_to_end,
     known_cut,
     newest_source,
     organisation_name,
@@ -115,3 +117,30 @@ def test_a_fact_is_credited_to_its_newest_source_known_at_that_moment() -> None:
     assert newest_source(document, both, None) == "Update"
     assert newest_source(document, both, update.added_at) == "Profile"
     assert newest_source(document, {"doc:d:2"}, update.added_at) == ""
+
+
+def _relation(rid: str, kind: str, start: int | None, props: dict[str, object]) -> Relation:
+    return Relation(
+        id=rid,
+        revision=1,
+        from_entity="maria",
+        type=kind,
+        to_entity="zenith",
+        properties=props,  # pyright: ignore[reportArgumentType]
+        event_time=datetime(start, 1, 1, tzinfo=UTC) if start else None,
+        created_at=datetime(2026, 12, 14, tzinfo=UTC),
+        is_current=True,
+    )
+
+
+def test_an_end_only_update_closes_the_earlier_fact_read_with_another_verb() -> None:
+    chaired = _relation("r1", "CHAIRED", 2020, {"start": "2020"})
+    stepped_down = _relation("r2", "HELD_POSITION", None, {"end": "2023"})
+    later = _relation("r3", "CHAIRED", 2025, {"start": "2025"})
+    assert earlier_to_end(stepped_down, [chaired, stepped_down, later]) == ["r1"]
+
+
+def test_a_fact_with_a_start_closes_nothing() -> None:
+    chaired = _relation("r1", "CHAIRED", 2020, {"start": "2020"})
+    spell = _relation("r2", "HELD_POSITION", 2021, {"start": "2021", "end": "2023"})
+    assert earlier_to_end(spell, [chaired]) == []

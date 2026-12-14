@@ -223,6 +223,50 @@ async def end_stated(graph: SelfGraph, relations: list[Relation]) -> int:
     return ended
 
 
+def ends_only(relation: Relation) -> int | None:
+    """The year a relation says something stopped, when it states an end and no start ("stepped down in 2023")."""
+    if relation.event_time is not None or stated_year(relation.properties.get("start")) is not None:
+        return None
+    return stated_year(relation.properties.get("end"))
+
+
+def earlier_to_end(ending: Relation, candidates: list[Relation]) -> list[str]:
+    """The open facts between the same two entities that an end-only fact closes, whatever verb each was read
+    with: one model reads "chairs the board of Zenith Health" as chaired, another reads "stepped down as chair
+    of Zenith Health" as held position, and both are the same spell."""
+    year = ends_only(ending)
+    if year is None:
+        return []
+    return [
+        candidate.id
+        for candidate in candidates
+        if candidate.id != ending.id
+        and candidate.from_entity == ending.from_entity
+        and candidate.to_entity == ending.to_entity
+        and candidate.invalidated_at is None
+        and (candidate.event_time is None or candidate.event_time.year <= year)
+    ]
+
+
+async def end_earlier(graph: SelfGraph, relations: list[Relation]) -> int:
+    """End, at the stated year, the earlier open facts that an end-only fact in this paste closes."""
+    ended = 0
+    for relation in relations:
+        year = ends_only(relation)
+        if year is None:
+            continue
+        candidates = (
+            await graph.relations.list(from_entity=relation.from_entity, to_entity=relation.to_entity, limit=50)
+        ).items
+        for relation_id in earlier_to_end(relation, list(candidates)):
+            try:
+                await end_relations(graph, [(relation_id, datetime(year, 12, 31, tzinfo=UTC))])
+            except ValidationError:
+                continue
+            ended += 1
+    return ended
+
+
 async def date_stated(graph: SelfGraph, relations: list[Relation], source_id: str) -> list[Relation]:
     """Give a relation the start year its own properties state when the model left event_time empty."""
     undated = [r for r in relations if r.event_time is None and stated_year(r.properties.get("start")) is not None]
@@ -254,6 +298,7 @@ async def read_into(documents: Documents, document: Document, title: str, text: 
         result = await graph.insert.text(text, source_id=source.source_id, metadata={"title": title})
         relations = await date_stated(graph, list(result.relations), source.source_id)
         ended = await end_stated(graph, relations)
+        ended += await end_earlier(graph, relations)
     document.sources.append(source)
     document.models |= model.models
     return {
