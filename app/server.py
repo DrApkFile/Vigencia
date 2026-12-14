@@ -7,6 +7,7 @@ source. No model writes the answer. Pasted documents (app.documents) are read by
 """
 
 import asyncio
+import hashlib
 import json
 import os
 from collections.abc import AsyncIterator
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Final
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, TypeAdapter
 from selfgraph import SelfGraph, neighbors_mermaid
@@ -137,9 +138,24 @@ def window_text(window: TimeWindow) -> str:
     return f"{window.relation} {first}" if first == last else f"{window.relation} {first} to {last}"
 
 
+def asset_version(name: str) -> str:
+    return hashlib.sha256((HERE / "static" / name).read_bytes()).hexdigest()[:12]
+
+
+def index_page() -> str:
+    """The page, with each script and style sheet named by its content, so a browser never runs an old copy."""
+    page = (HERE / "static" / "index.html").read_text(encoding="utf-8")
+    for name in ("site.css", "site.js"):
+        page = page.replace(f"/static/{name}\"", f"/static/{name}?v={asset_version(name)}\"")
+    return page
+
+
+INDEX_PAGE: Final = index_page()
+
+
 @app.get("/")
-async def index() -> FileResponse:
-    return FileResponse(HERE / "static" / "index.html")
+async def index() -> HTMLResponse:
+    return HTMLResponse(INDEX_PAGE, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/status")
