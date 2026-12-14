@@ -47,6 +47,10 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+function fill(node, ...children) {
+  node.replaceChildren(...children.filter((child) => child !== null && child !== undefined && child !== false));
+}
+
 async function api(path, body) {
   const options = body === undefined ? {} : {
     method: "POST",
@@ -221,7 +225,7 @@ function changesBlock(link, facts) {
     try {
       const d = await api(`/api/changes?link=${encodeURIComponent(link)}&since=${since.value}&until=${until.value}`);
       const c = await api(`/api/connections?link=${encodeURIComponent(link)}&year=${since.value}`);
-      out.replaceChildren(
+      fill(out,
         factList(`Started between ${d.since} and ${d.until}`, d.started),
         factList(`Ended between ${d.since} and ${d.until}`, d.ended),
         factList("Held throughout", d.held_throughout),
@@ -719,7 +723,7 @@ function docAskBlock(view) {
       const a = await api(`/api/documents/${view.id}/ask`, { question: question.value.trim(), year: Number(year.value) || null });
       const list = el("ol", { class: "records" }, ...a.records.map((r) => el("li", { value: String(r.n) },
         el("span", { class: "kind" }, r.kind), " ", recordText(r.text))));
-      out.replaceChildren(
+      fill(out,
         el("p", { class: "doc-answer" }, a.answer),
         el("p", {}, el("b", {}, "Answerable check: "), `${a.answerable.verdict.replaceAll("_", " ")}, ${VERDICTS[a.answerable.verdict] || ""}.`,
           a.answerable.missing.length ? ` Not found: ${a.answerable.missing.join(", ")}.` : ""),
@@ -754,7 +758,7 @@ function docPathBlock(view) {
       const params = new URLSearchParams({ entity: from.value, other: to.value, year: String(view.year) });
       const c = await api(`/api/documents/${view.id}/connections?${params}`);
       const p = c.path;
-      out.replaceChildren(
+      fill(out,
         p && p.found ? el("p", { class: "path" }, el("span", {}, p.from),
           ...p.steps.flatMap((s) => [el("i", {}, `→ ${s.relation} →`), el("span", {}, s.to)]))
           : el("p", { class: "empty" }, `No link between them in ${c.year}.`),
@@ -771,7 +775,7 @@ function docPathBlock(view) {
 function showDocument(view) {
   const card = document.getElementById("doc-card");
   const ended = view.facts.filter((f) => !f.ongoing).length;
-  card.replaceChildren(
+  fill(card,
     el("h3", { class: "display" }, view.title),
     el("p", { class: "hint" }, `Sources: ${view.sources.map((s) => `${s.n}. ${s.title}`).join("; ")}.`,
       view.models.length ? ` Read by ${view.models.join(" and ")} through SelfGraph's extraction.` : ""),

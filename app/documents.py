@@ -14,6 +14,7 @@ Documents live until the site restarts.
 
 import asyncio
 import hashlib
+import re
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -59,12 +60,102 @@ RELATION_GUIDANCE: Final = (
     "LIVED_IN, MARRIED_TO, STUDIED_AT, OWNED. For a state that holds over a period, set event_time to when it "
     "began and add the properties start and end as years written in the text; leave end out when the text says "
     "it continues or gives no end. When the text says a state ended (left, resigned, stepped down, lost), still "
-    "output that relation with its end year. Always set event_time when the text gives a start year. Point a "
+    "output that relation, with the same type and target as when it held, and its end year; give a start only if "
+    "the text states when it began. Always set event_time when the text gives a start year. Point a "
     "relation at the organisation itself, not at a part of it such as its board. Use only dates the text states."
 )
 ENTITY_GUIDANCE: Final = (
     "Name an organisation by its own name, without words such as 'the board of', so every mention of it is one entity."
 )
+ORGANISATION_TYPES: Final = frozenset(
+    {
+        "organization",
+        "organisation",
+        "company",
+        "corporation",
+        "firm",
+        "business",
+        "institution",
+        "foundation",
+        "nonprofit",
+        "non-profit",
+        "charity",
+        "agency",
+        "ngo",
+        "bank",
+    }
+)
+BOARD_PREFIX: Final = re.compile(r"^(?:the\s+)?board(?:\s+of\s+directors)?\s+of\s+(?:the\s+)?", re.IGNORECASE)
+CHAIR_PREFIX: Final = re.compile(
+    r"^(?:the\s+)?(?:chair|chairman|chairwoman|chairperson)\s+of\s+(?:the\s+)?", re.IGNORECASE
+)
+
+
+def organisation_name(name: str) -> str:
+    """One name per organisation: "the board of Zenith Health" and "Zenith Health" are the same entity, so
+    a profile that says she chairs the board and an update that says she left as chair end the same fact."""
+    rest = BOARD_PREFIX.sub("", CHAIR_PREFIX.sub("", name.strip()))
+    return rest if rest else name
+
+
+def _is_chair(name: str) -> bool:
+    return bool(CHAIR_PREFIX.match(name.strip())) and organisation_name(name) != name
+
+
+def tidy_entity(entity: dict[str, object]) -> dict[str, object]:
+    name = entity.get("name")
+    kind = entity.get("type")
+    tidied = dict(entity)
+    if isinstance(name, str):
+        tidied["name"] = organisation_name(name)
+        if _is_chair(name) or BOARD_PREFIX.match(name.strip()):
+            tidied["type"] = "Organization"
+    if isinstance(kind, str) and kind.lower() in ORGANISATION_TYPES:
+        tidied["type"] = "Organization"
+    aliases = entity.get("aliases")
+    if isinstance(aliases, list):
+        tidied["aliases"] = [organisation_name(a) if isinstance(a, str) else a for a in cast(list[object], aliases)]
+    return tidied
+
+
+def tidy_relation(relation: dict[str, object]) -> dict[str, object]:
+    tidied = dict(relation)
+    target = relation.get("to_entity")
+    if isinstance(target, str):
+        tidied["to_entity"] = organisation_name(target)
+        if _is_chair(target):
+            tidied["type"] = "CHAIRED"  # "held the position chair of X" is chairing X
+    properties = relation.get("properties")
+    if isinstance(properties, dict):
+        props = cast(dict[str, object], properties)
+        start, end = stated_year(props.get("start")), stated_year(props.get("end"))
+        if end is not None and start == end:
+            # "stepped down in 2023" states an end, not a one-year spell: keep the end, so the stored relation
+            # from an earlier document is the one that ends, with its own start
+            tidied["properties"] = {k: v for k, v in props.items() if k != "start"}
+            tidied["event_time"] = None
+    return tidied
+
+
+def tidy_extraction(data: object) -> object:
+    """SelfGraph's extraction output with organisations named and typed one way, read before SelfGraph stores it."""
+    if not isinstance(data, dict):
+        return data
+    tidied = dict(cast(dict[str, object], data))
+    entities = tidied.get("entities")
+    if isinstance(entities, list):
+        tidied["entities"] = [
+            tidy_entity(cast(dict[str, object], e)) if isinstance(e, dict) else e for e in cast(list[object], entities)
+        ]
+    relations = tidied.get("relations")
+    if isinstance(relations, list):
+        tidied["relations"] = [
+            tidy_relation(cast(dict[str, object], r)) if isinstance(r, dict) else r
+            for r in cast(list[object], relations)
+        ]
+    return tidied
+
+
 ONLY_FACT_PASSES: Final = {"preferences": {"enabled": False}, "decisions": {"enabled": False}}
 ANSWER_DECODING: Final = Decoding(max_output_tokens=200)
 
@@ -157,7 +248,7 @@ async def date_stated(graph: SelfGraph, relations: list[Relation], source_id: st
 
 
 async def read_into(documents: Documents, document: Document, title: str, text: str) -> dict[str, object]:
-    model = SelfGraphModel(documents.live.complete)
+    model = SelfGraphModel(documents.live.complete, tidy_extraction)
     source = DocumentSource(f"doc:{document.id}:{len(document.sources) + 1}", title, datetime.now(UTC))
     async with document_graph(document.namespace, model) as graph:
         result = await graph.insert.text(text, source_id=source.source_id, metadata={"title": title})

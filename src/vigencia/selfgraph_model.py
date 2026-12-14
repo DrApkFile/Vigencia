@@ -48,8 +48,12 @@ class SelfGraphModel:
 
     concurrency = 1
 
-    def __init__(self, complete: Callable[[LlmRequest], LlmReply]) -> None:
+    def __init__(
+        self, complete: Callable[[LlmRequest], LlmReply], tidy: Callable[[object], object] | None = None
+    ) -> None:
+        """tidy, if given, rewrites each validated extraction (as JSON data) before SelfGraph stores it."""
         self._complete = complete
+        self._tidy = tidy
         self.calls = 0
         self.models: set[str] = set()
 
@@ -68,4 +72,7 @@ class SelfGraphModel:
         if not reply.ok:
             raise ModelRefused("the live model is busy")
         self.models.add(reply.model_id.split("@")[0])
-        return output.model_validate_json(reply_json(reply.text))
+        result = output.model_validate_json(reply_json(reply.text))
+        if self._tidy is None:
+            return result
+        return output.model_validate(self._tidy(result.model_dump(mode="json")))

@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel
 
-from app.documents import Document, DocumentSource, known_cut, stated_year
+from app.documents import Document, DocumentSource, known_cut, organisation_name, stated_year, tidy_extraction
 from vigencia.selfgraph_model import reply_json, selfgraph_prompt
 
 
@@ -40,3 +40,60 @@ def test_known_cut_is_the_moment_a_later_source_was_added() -> None:
     assert known_cut(document, 1) is None
     assert known_cut(document, 3) is None
     assert known_cut(document, None) is None
+
+
+def test_board_of_an_organisation_is_the_organisation() -> None:
+    assert organisation_name("board of Zenith Health") == "Zenith Health"
+    assert organisation_name("The Board of Directors of the Zenith Health") == "Zenith Health"
+    assert organisation_name("Zenith Health") == "Zenith Health"
+    assert organisation_name("Board of") == "Board of"
+    assert organisation_name("Boardwalk Partners") == "Boardwalk Partners"
+
+
+def test_an_extraction_names_and_types_each_organisation_one_way() -> None:
+    data = {
+        "entities": [
+            {"type": "Company", "name": "the board of Acme", "aliases": ["board of Acme"]},
+            {"type": "Thing", "name": "chair of Acme"},
+            {"type": "Person", "name": "Maria"},
+        ],
+        "relations": [
+            {
+                "from_entity": "Maria",
+                "type": "HELD_POSITION",
+                "to_entity": "chair of Acme",
+                "event_time": "2023-01-01",
+                "properties": {"start": 2023, "end": 2023},
+            },
+            {
+                "from_entity": "Maria",
+                "type": "CHAIRED",
+                "to_entity": "board of Acme",
+                "event_time": "2020-01-01",
+                "properties": {"start": 2020},
+            },
+        ],
+    }
+    assert tidy_extraction(data) == {
+        "entities": [
+            {"type": "Organization", "name": "Acme", "aliases": ["Acme"]},
+            {"type": "Organization", "name": "Acme"},
+            {"type": "Person", "name": "Maria"},
+        ],
+        "relations": [
+            {
+                "from_entity": "Maria",
+                "type": "CHAIRED",
+                "to_entity": "Acme",
+                "event_time": None,
+                "properties": {"end": 2023},
+            },
+            {
+                "from_entity": "Maria",
+                "type": "CHAIRED",
+                "to_entity": "Acme",
+                "event_time": "2020-01-01",
+                "properties": {"start": 2020},
+            },
+        ],
+    }
