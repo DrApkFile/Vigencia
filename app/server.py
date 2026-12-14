@@ -146,7 +146,7 @@ def index_page() -> str:
     """The page, with each script and style sheet named by its content, so a browser never runs an old copy."""
     page = (HERE / "static" / "index.html").read_text(encoding="utf-8")
     for name in ("site.css", "site.js"):
-        page = page.replace(f"/static/{name}\"", f"/static/{name}?v={asset_version(name)}\"")
+        page = page.replace(f'/static/{name}"', f'/static/{name}?v={asset_version(name)}"')
     return page
 
 
@@ -163,6 +163,7 @@ async def status() -> dict[str, object]:
     return {
         "people": len(STATE.people),
         "live_model": STATE.live.on,
+        "live_models": STATE.live.models,
         "results": STATE.results,
         "relations": RELATION_MEANINGS,
     }

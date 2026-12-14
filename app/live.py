@@ -2,7 +2,8 @@
 
 Both use the same prompts and the same checks as the benchmark. The key comes only from the host's secret
 settings (GEMINI_API_KEY); without it the site still answers questions in the benchmark's wording. When Google
-turns Gemma away as busy, the site tries a second model once, and every reply says which model wrote it.
+turns Gemma away as busy, the site tries a second model once, then Groq if the host set GROQ_API_KEY, and every
+reply says which model wrote it. Groq is a backup for the live site only; the scored runs never use it.
 """
 
 import os
@@ -17,6 +18,7 @@ import httpx
 
 from vigencia.graph import PAGE_PART_CHARS, PageTimeline, extraction_requests, name_key
 from vigencia.llm.gemini import FreeTierLimits, GeminiBackend
+from vigencia.llm.groq import GroqBackend
 from vigencia.llm.requests import LlmReply, LlmRequest
 from vigencia.model_output import ExtractionTally, facts_from_extraction, parsed_question_from_model
 from vigencia.prompts import parse_request
@@ -25,6 +27,7 @@ from vigencia.timeqa import Page, Paragraph
 
 LIVE_MODEL: Final = os.environ.get("VIGENCIA_LIVE_MODEL", "gemma-4-26b-a4b-it")
 FALLBACK_MODEL: Final = os.environ.get("VIGENCIA_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+GROQ_FIRST: Final = os.environ.get("VIGENCIA_LIVE_FIRST", "").strip().lower() == "groq"
 MAX_ADDED_CHARS: Final = 3 * PAGE_PART_CHARS
 ADDS_PER_VISITOR_PER_HOUR: Final = 3
 DOCUMENTS_PER_VISITOR_PER_HOUR: Final = 6
@@ -63,9 +66,14 @@ class LiveModel:
         fallback = FreeTierLimits(
             requests_per_minute=10, input_tokens_per_minute=60_000, concurrency=2, timeout_seconds=40, attempts=2
         )
-        self.backends = (
+        backends: list[GeminiBackend | GroqBackend] = (
             [GeminiBackend(LIVE_MODEL, key, primary), GeminiBackend(FALLBACK_MODEL, key, fallback)] if key else []
         )
+        groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+        if groq_key:
+            groq = GroqBackend(groq_key)
+            backends = [groq, *backends] if GROQ_FIRST else [*backends, groq]
+        self.backends = backends
         self.adds = VisitorLimit(ADDS_PER_VISITOR_PER_HOUR)
         self.documents = VisitorLimit(DOCUMENTS_PER_VISITOR_PER_HOUR)
         self.questions = VisitorLimit(DOCUMENT_QUESTIONS_PER_VISITOR_PER_HOUR)
@@ -74,8 +82,13 @@ class LiveModel:
     def on(self) -> bool:
         return bool(self.backends)
 
+    @property
+    def models(self) -> list[str]:
+        """The models the site tries, in order, by name only."""
+        return [backend.model_id.split("@")[0] for backend in self.backends]
+
     def complete(self, request: LlmRequest) -> LlmReply:
-        """The first model that answers, Gemma first; a failed reply when every model refused."""
+        """The first model that answers, in order; a failed reply when every model refused."""
         if not self.backends:
             raise LiveUnavailable("The live model is off on this copy of the site.")
         reply = self.backends[0].complete(request)

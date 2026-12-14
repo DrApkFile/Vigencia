@@ -72,7 +72,9 @@ update that ends a role, and an annual report that disagrees with both. For each
 - **Connections:** how two people are linked, as a path drawn by SelfGraph.
 
 The live model is Gemma 4 26B on Google's free tier, with Gemini 2.5 Flash-Lite as a fallback when Gemma is
-busy. Documents are kept until the site restarts.
+busy. When the host sets `GROQ_API_KEY`, Llama 3.3 70B on Groq is a last backup if both are busy. Each reading
+names the model that did it. Groq is for the live site only: no scored number uses it. Documents are kept until
+the site restarts.
 
 ## Ask the graph from an AI assistant (MCP)
 
