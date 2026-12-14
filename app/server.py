@@ -164,6 +164,7 @@ async def status() -> dict[str, object]:
         "people": len(STATE.people),
         "live_model": STATE.live.on,
         "live_models": STATE.live.models,
+        "live_refusals": STATE.live.last_refusals,
         "results": STATE.results,
         "relations": RELATION_MEANINGS,
     }

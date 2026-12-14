@@ -74,6 +74,7 @@ class LiveModel:
             groq = GroqBackend(groq_key)
             backends = [groq, *backends] if GROQ_FIRST else [*backends, groq]
         self.backends = backends
+        self.last_refusals: dict[str, str] = {}
         self.adds = VisitorLimit(ADDS_PER_VISITOR_PER_HOUR)
         self.documents = VisitorLimit(DOCUMENTS_PER_VISITOR_PER_HOUR)
         self.questions = VisitorLimit(DOCUMENT_QUESTIONS_PER_VISITOR_PER_HOUR)
@@ -92,11 +93,20 @@ class LiveModel:
         if not self.backends:
             raise LiveUnavailable("The live model is off on this copy of the site.")
         reply = self.backends[0].complete(request)
+        self._note(reply)
         for backend in self.backends[1:]:
             if reply.ok:
                 break
             reply = backend.complete(request)
+            self._note(reply)
         return reply
+
+    def _note(self, reply: LlmReply) -> None:
+        """Keep each model's last refusal (a status code, never the request), so the host can see why it was skipped."""
+        if not reply.ok:
+            self.last_refusals[reply.model_id.split("@")[0]] = (
+                f"{reply.error} at {time.strftime('%H:%M UTC', time.gmtime())}"
+            )
 
     def parse(self, question: str) -> ParsedQuestion | None:
         if not self.on:
