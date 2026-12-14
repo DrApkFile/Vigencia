@@ -77,7 +77,7 @@ busy. Documents are kept until the site restarts.
 ## Ask the graph from an AI assistant (MCP)
 
 `make mcp` starts SelfGraph's own MCP server over the running site's graph, read only and pinned to one
-namespace, so an assistant such as Claude Desktop or Cursor can call `retrieve`, `check_answerable`,
+namespace, so an assistant such as Cursor, or any other MCP client, can call `retrieve`, `check_answerable`,
 `find_entities`, `neighbors`, `find_path`, `graph_diff` and `check_citations` but can't change anything.
 Start `make site` first, then add this to the assistant's MCP settings (use your clone's path):
 
