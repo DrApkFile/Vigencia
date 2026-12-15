@@ -10,7 +10,7 @@ import asyncio
 import hashlib
 import json
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -206,9 +206,18 @@ class AskBody(BaseModel):
     person: str | None = None
 
 
-def with_person_named(question: str, person: Person | None) -> str:
-    """When a person is open and the question doesn't name them, say who it is about."""
-    if person is None or any(name in name_key(question) for name in person.names):
+def with_person_named(question: str, person: Person | None, people: Iterable[Person] = ()) -> str:
+    """When a person is open and the question names nobody, say who it is about.
+
+    A question that names the open person, anyone else on record, or a subject the templates can read is left as
+    typed, so a question about someone else is never sent on as being about the open person.
+    """
+    if person is None:
+        return question
+    key = name_key(question)
+    if any(name in key for other in (person, *people) for name in other.names):
+        return question
+    if only_template_parse(question) is not None:
         return question
     return f"About {person.title}: {question}"
 
@@ -233,7 +242,7 @@ def chosen_view(chosen: ChosenFact, window: TimeWindow) -> dict[str, object]:
 @app.post("/api/ask")
 async def ask(body: AskBody) -> dict[str, object]:
     open_person = STATE.people.get(body.person) if body.person else None
-    question = with_person_named(body.question.strip(), open_person)
+    question = with_person_named(body.question.strip(), open_person, STATE.people.values())
     parsed, read_by = await read_question(question)
     if parsed is None:
         return {"status": "not_on_record", "reason": NOT_ON_RECORD_REASONS["question_not_read"], "read_by": read_by}
