@@ -11,6 +11,7 @@ fact, its dates and the sentence it came from. When nothing on record covers the
 | **Built on** | HydraDB through SelfGraph, which does the real work: valid-time reads, answerable checks, numbered retrieval with citation checks, conflict flags, `known_at`, paths, `insert.text` and its MCP server. The one piece SelfGraph lacked, ending a fact on a date, is proposed upstream as [selfgraph#1521](https://github.com/hydra-db/selfgraph/issues/1521) with a pull request ready. |
 | **Headline** | TimeQA hard, official test split, scored once: **29.5 against vector search's 24.1** on the 821 questions whose answer changed over time (p = 0.004), using **a fifth of vector search's model tokens**. Over all test.hard questions, 34.9 against 32.2, which is not significant. A labelled second run that adds the source paragraphs scored **37.0 against 32.2** (p = 0.002). Reading the whole page still scores 37.7. |
 | **How hard the test is** | Very, for this model. Handing it the whole Wikipedia page scores 37.7 on test.hard, and the correct page alone 36.8; no system we ran passed 38. The second run reaches 37.0 with 832 model tokens in per question, the first run 34.9 with 202, against the whole page's 2,556 and vector search's 32.2 with 1,079 (test questions, both runs). The whole page still ties or beats Vigencia on accuracy. What Vigencia adds is accuracy close to it with a fraction of the reading per question, the source sentence, and "not on record". |
+| **Judge it in 60 seconds** | Five steps on the live site, then where every number lives: [`JUDGING.md`](JUDGING.md). |
 | **Rerun it** | `make data`, `make hydradb` (second terminal), `make eval`: replays every recorded model reply, with no key and no GPU ([`benchmark/`](benchmark/README.md)). |
 | **Evidence** | Test scored from commit [`ab91b6c`](https://github.com/DrApkFile/Vigencia/commit/ab91b6c) (answers requested from [`a8e0b3e`](https://github.com/DrApkFile/Vigencia/commit/a8e0b3e)); second run from [`e6d0043`](https://github.com/DrApkFile/Vigencia/commit/e6d0043). Per-question records in [`benchmark/evidence/`](benchmark/evidence/), what was fixed before the test in [`PREREGISTRATION.md`](benchmark/PREREGISTRATION.md), every choice with its time in [`DECISIONS.md`](docs/DECISIONS.md). |
 | **Who pays** | Compliance, due-diligence and legal teams who must show whether a person held a role on a given date: [section 5](#5-who-needs-this-and-would-they-pay). |
@@ -47,6 +48,24 @@ newsroom), a confident answer from the wrong year is worse than no answer.
    templates or, for other wordings, by the model. SelfGraph's range read returns what was true for that subject
    in the window, and a rule fixed on dev picks which one the question means. No model writes the answer, so it
    can only be a stored fact or "not on record", and it comes with its source sentence and SelfGraph's cited path.
+
+### Why it's fast and cheap
+
+- **Read once, ask many times.** A model reads each page once and the dated facts are reused for every question
+  after that. Retrieval pays its reading again on every question.
+- **Most questions need no model.** 986 of 1,314 test questions matched a fixed template and were answered by a
+  SelfGraph read in about 6 ms. Averaged over all questions the model reads 202 tokens a question, against vector
+  search's 1,079 and the whole page's 2,556.
+- **Bad facts never get in.** A fact is kept only if its quote is found in the paragraph it names and its dates
+  parse, so nothing downstream spends time on it.
+- **History is stored, not rebuilt.** A second spell is a new version of the same relation, so a dated question
+  is one valid-time read rather than a search through every mention.
+- **The benchmark ran on free hardware.** The free Gemini tier allows about 12,400 input tokens a minute and the
+  run needed tens of millions, so the model calls ran as a batch on Kaggle's two free T4 GPUs with the same open
+  model (Gemma 4 26B-A4B), four requests at once. Every reply is cached, so `make eval` replays them with no key
+  and no GPU.
+
+The full table is in [Cost and speed per question](#cost-and-speed-per-question).
 
 ### Built on SelfGraph
 
