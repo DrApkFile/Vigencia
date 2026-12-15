@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vigencia is starting</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#0f1115;color:#e8e8ea}
+main{max-width:30rem;padding:2rem;text-align:center}
+.dot{display:inline-block;width:.6rem;height:.6rem;margin:0 .2rem;border-radius:50%;background:#8fb3ff;animation:b 1.2s infinite}
+.dot:nth-child(2){animation-delay:.2s}.dot:nth-child(3){animation-delay:.4s}
+@keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
+#err{color:#ffb4a8}
+</style></head><body><main>
+<h1>Vigencia is starting</h1>
+<p>The site was asleep and is loading its timelines into HydraDB. This page opens by itself when it's ready, usually within a minute or so.</p>
+<p aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></p>
+<p id="err" role="status"></p>
+</main><script>
+async function check(){
+  try{
+    const r=await fetch("/api/status",{cache:"no-store"});
+    if(r.ok){location.reload();return}
+    const body=await r.json().catch(()=>({}));
+    if(body.load_error){document.getElementById("err").textContent="Loading failed: "+body.load_error;return}
+  }catch(e){}
+  setTimeout(check,2000);
+}
+setTimeout(check,1500);
+</script></body></html>

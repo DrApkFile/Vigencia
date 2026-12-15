@@ -11,7 +11,7 @@ import hashlib
 import json
 import os
 from collections.abc import AsyncIterator, Iterable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,7 +30,7 @@ from vigencia.graph import PageTimeline, name_key
 from vigencia.native_store import all_spells, facts_as_of, month_date, read_window, store_timelines_native
 from vigencia.question_parse import ParsedQuestion, TimeWindow, only_template_parse
 from vigencia.relations import RELATION_KINDS
-from vigencia.store import open_graph, page_entity_id, relation_type, resolve_subject
+from vigencia.store import BOLT_URL, open_graph, page_entity_id, relation_type, resolve_subject
 from vigencia.timeline import ChosenFact, DatedFact, ReadPolicy
 from vigencia.timeparse import describe_month
 
@@ -64,6 +64,11 @@ class SiteState:
     results: dict[str, object] = field(default_factory=lambda: dict[str, object]())
     live: LiveModel = field(default_factory=LiveModel)
     write_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    load_error: str | None = None
+
+    @property
+    def ready(self) -> bool:
+        return self.graph is not None
 
 
 STATE = SiteState()
@@ -87,19 +92,61 @@ def timelines_from_snapshot(snapshot: dict[str, object]) -> list[PageTimeline]:
     ]
 
 
+GRAPH_WAIT_SECONDS: Final = 120.0
+
+
+async def wait_for_graph_port(seconds: float = GRAPH_WAIT_SECONDS) -> None:
+    """Wait until the local HydraDB node takes connections, since start.sh starts it beside the web server."""
+    host_port = BOLT_URL.removeprefix("bolt://")
+    host, port = host_port.rsplit(":", 1)
+    deadline = asyncio.get_running_loop().time() + seconds
+    while True:
+        try:
+            _, writer = await asyncio.open_connection(host, int(port))
+        except OSError:
+            if asyncio.get_running_loop().time() > deadline:
+                raise TimeoutError(f"HydraDB did not open {host_port} within {seconds:.0f} seconds") from None
+            await asyncio.sleep(0.5)
+            continue
+        writer.close()
+        with suppress(OSError):
+            await writer.wait_closed()
+        return
+
+
+async def load_graph(stack: AsyncExitStack, timelines: list[PageTimeline]) -> None:
+    """Store the snapshot's timelines in SelfGraph, then open the site's answers."""
+    try:
+        await wait_for_graph_port()
+        graph = await stack.enter_async_context(open_graph(NAMESPACE))
+        await store_timelines_native(graph, timelines, POLICY)
+        people = {
+            timeline.link: Person(timeline.link, timeline.title, sorted(timeline.names))
+            for timeline in timelines
+            if timeline.subject_facts()
+        }
+        STATE.people.update(people)
+        STATE.graph = graph
+    except Exception as error:  # shown on the waking page and in /api/status instead of a silent hang
+        STATE.load_error = f"{type(error).__name__}: {error}"
+        raise
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Serve at once, and load the graph in the background, so a visit that wakes the site gets a page."""
     snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     timelines = timelines_from_snapshot(snapshot)
     STATE.benchmark = snapshot.get("benchmark", {})
     STATE.results = snapshot.get("results", {})
-    async with open_graph(NAMESPACE) as graph:
-        await store_timelines_native(graph, timelines, POLICY)
-        STATE.graph = graph
-        for timeline in timelines:
-            if timeline.subject_facts():
-                STATE.people[timeline.link] = Person(timeline.link, timeline.title, sorted(timeline.names))
-        yield
+    async with AsyncExitStack() as stack:
+        loading = asyncio.create_task(load_graph(stack, timelines))
+        try:
+            yield
+        finally:
+            loading.cancel()
+            with suppress(asyncio.CancelledError, Exception):
+                await loading
 
 
 app = FastAPI(title="Vigencia", lifespan=lifespan)
@@ -153,14 +200,26 @@ def index_page() -> str:
 INDEX_PAGE: Final = index_page()
 
 
+WAKING_PAGE: Final = (HERE / "static" / "waking.html").read_text(encoding="utf-8")
+
+
 @app.get("/")
 async def index() -> HTMLResponse:
+    if not STATE.ready:
+        return HTMLResponse(WAKING_PAGE, headers={"Cache-Control": "no-store"})
     return HTMLResponse(INDEX_PAGE, headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/api/status")
-async def status() -> dict[str, object]:
+@app.get("/api/status", response_model=None)
+async def status() -> dict[str, object] | JSONResponse:
+    if not STATE.ready:  # Railway's deploy check and the waking page both wait on this
+        return JSONResponse(
+            {"ready": False, "load_error": STATE.load_error},
+            status_code=503,
+            headers={"Retry-After": "2", "Cache-Control": "no-store"},
+        )
     return {
+        "ready": True,
         "people": len(STATE.people),
         "live_model": STATE.live.on,
         "live_models": STATE.live.models,
